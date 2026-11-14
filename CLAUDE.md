@@ -108,6 +108,9 @@ Done (all on `main`): Raw, VByte, Bp128, codec registry, random access, the SIMD
 and its correctness audit, the real-data grid loader with `grid_bench` size/speed
 modes, and the stats mode with analytic size estimates (incl. the hybrid estimate).
 
-Next: prototype the **hybrid group format** (sparse groups stored as position + value
-pairs, dense groups bit-packed). Measure decode speed first, then size. Don't start
-without the user saying "continue".
+Branch `explore/codec-bench` (not merged): the **codec lab** (`src/lab/`,
+`examples/codec_lab.rs`, `notes/code_map.md` §(f)): window-decode bench with
+`ParkerHybridRepro` (our reconstruction of Parker's hybrid, 2.53 GB vs his ~2.5 GB) and
+first variants. Results and next steps: `~/lsp-work/checkpoints/F2.md`, `F3.md`.
+codec_lab follows the same run rules as grid_bench (taskset -c 2, one at a time,
+`results/<name>`, never overwrite).
