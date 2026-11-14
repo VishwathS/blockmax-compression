@@ -32,6 +32,7 @@
 //! - `sparse_max` (field): the largest pair count allowed in a sparse group
 //!   (`usize::MAX` = no limit). Used for the threshold sweep.
 
+use crate::lab::window::Extract;
 use crate::lab::{LabCodec, Parts, WINDOW, bit_width};
 use crate::simdbp::Kernel;
 
@@ -44,7 +45,7 @@ const MAX_DENSE_HEADER: u8 = 8;
 
 /// The hybrid codec. `ParkerHybridRepro` = `Hybrid::<false, false>::unlimited()`.
 #[derive(Clone, Copy, Debug)]
-pub struct Hybrid<const MASK: bool, const BRANCHLESS: bool> {
+pub struct Hybrid<const MASK: bool, const BRANCHLESS: bool, const WIN: bool = false> {
     /// Largest number of pairs a sparse group may have (`usize::MAX` = no limit).
     pub sparse_max: usize,
 }
@@ -53,8 +54,11 @@ pub type ParkerHybridRepro = Hybrid<false, false>;
 pub type HybridMask = Hybrid<true, false>;
 pub type HybridBranchless = Hybrid<false, true>;
 pub type HybridMaskBranchless = Hybrid<true, true>;
+/// Dense groups read with the single-window extract (`lab::window`, H2).
+pub type HybridWindow = Hybrid<false, false, true>;
+pub type HybridMaskWindow = Hybrid<true, false, true>;
 
-impl<const MASK: bool, const BRANCHLESS: bool> Hybrid<MASK, BRANCHLESS> {
+impl<const MASK: bool, const BRANCHLESS: bool, const WIN: bool> Hybrid<MASK, BRANCHLESS, WIN> {
     /// No limit on sparse groups (pick whichever form is smaller).
     pub const fn unlimited() -> Self {
         Hybrid {
@@ -76,6 +80,8 @@ pub struct HybridRow {
     /// Payload words in dense groups (for the size breakdown).
     dense_words: usize,
     kernel: Kernel,
+    /// Single-window extract used when `WIN` is set.
+    extract: Extract,
 }
 
 impl HybridRow {
@@ -115,15 +121,21 @@ pub fn lower_bound_pos(pairs: &[u16], x: u16) -> usize {
     base + usize::from((pairs[base] & 0xFF) < x)
 }
 
-impl<const MASK: bool, const BRANCHLESS: bool> LabCodec for Hybrid<MASK, BRANCHLESS> {
+impl<const MASK: bool, const BRANCHLESS: bool, const WIN: bool> LabCodec
+    for Hybrid<MASK, BRANCHLESS, WIN>
+{
     type Row = HybridRow;
 
     fn name(&self) -> String {
-        let base = match (MASK, BRANCHLESS) {
-            (false, false) => "ParkerHybridRepro",
-            (true, false) => "Hybrid+Mask",
-            (false, true) => "Hybrid+Branchless",
-            (true, true) => "Hybrid+Mask+Branchless",
+        let base = match (MASK, BRANCHLESS, WIN) {
+            (false, false, false) => "ParkerHybridRepro",
+            (true, false, false) => "Hybrid+Mask",
+            (false, true, false) => "Hybrid+Branchless",
+            (true, true, false) => "Hybrid+Mask+Branchless",
+            (false, false, true) => "Hybrid+Window",
+            (true, false, true) => "Hybrid+Mask+Window",
+            (false, true, true) => "Hybrid+Branchless+Window",
+            (true, true, true) => "Hybrid+Mask+Branchless+Window",
         };
         if self.sparse_max == usize::MAX {
             base.to_string()
@@ -142,6 +154,7 @@ impl<const MASK: bool, const BRANCHLESS: bool> LabCodec for Hybrid<MASK, BRANCHL
             payload: Vec::new(),
             dense_words: 0,
             kernel,
+            extract: Extract::best(),
         };
         let mut group = [0u16; GL];
         let mut packed = [0u16; 8 * STRIDE];
@@ -215,8 +228,14 @@ impl<const MASK: bool, const BRANCHLESS: bool> LabCodec for Hybrid<MASK, BRANCHL
         }
         let off = row.offsets[g] as usize;
         if h <= MAX_DENSE_HEADER {
-            // Dense: unpack the whole group (as SIMDBP does), keep 16 values.
             let width = usize::from(h);
+            if WIN {
+                // Dense, H2: extract just this window's register.
+                row.extract
+                    .run(&row.payload[off..off + width * STRIDE], width, slot, out);
+                return;
+            }
+            // Dense: unpack the whole group (as SIMDBP does), keep 16 values.
             let mut buf = [0u16; GL];
             row.kernel.unpack(
                 STRIDE,
@@ -305,6 +324,159 @@ mod tests {
                 let want = l.partition_point(|&p| p < x);
                 assert_eq!(lower_bound_pos(&pairs, x), want, "{l:?} x={x}");
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// H5: compact metadata
+// ---------------------------------------------------------------------------------
+
+/// H5: the hybrid (`MASK` optional, dense groups read with the window extract) with
+/// smaller per-group metadata. The payload is the same bytes as [`Hybrid`]'s; only the
+/// group directory changes:
+///
+/// ```text
+/// nonempty: u64 bitmap, bit g = group g has any nonzero      (1 bit per group)
+/// rank:     u32 per bitmap word = nonempty groups before it  (0.5 bit per group)
+/// for the r-th NONEMPTY group only:
+///   headers: u8                                              (as in Hybrid)
+///   base:    u32 per 16 nonempty groups = payload word index of the first of them
+///   low:     u16 = offset from that base (16 groups × ≤ 128 words < 2^16)
+/// ```
+/// Per group: 0.19 B, plus 3.25 B per nonempty group, instead of 5 B per group.
+/// An empty window costs one bit test; others add a popcount rank.
+#[derive(Clone, Copy, Debug)]
+pub struct HybridCompact<const MASK: bool>;
+
+pub struct HybridCompactRow {
+    n: usize,
+    bitmap: Vec<u64>,
+    rank: Vec<u32>,
+    headers: Vec<u8>,
+    base: Vec<u32>,
+    low: Vec<u16>,
+    payload: Vec<u16>,
+    dense_words: usize,
+    extract: Extract,
+}
+
+impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
+    type Row = HybridCompactRow;
+
+    fn name(&self) -> String {
+        if MASK {
+            "Hybrid+Mask+Window+Meta".into()
+        } else {
+            "Hybrid+Window+Meta".into()
+        }
+    }
+
+    fn encode(&self, values: &[u8]) -> HybridCompactRow {
+        let h = Hybrid::<MASK, false, true>::unlimited().encode(values);
+        let g = h.headers.len();
+        let mut row = HybridCompactRow {
+            n: h.n,
+            bitmap: vec![0; g.div_ceil(64)],
+            rank: Vec::with_capacity(g.div_ceil(64)),
+            headers: Vec::new(),
+            base: Vec::new(),
+            low: Vec::new(),
+            payload: h.payload,
+            dense_words: h.dense_words,
+            extract: h.extract,
+        };
+        for (gi, &hd) in h.headers.iter().enumerate() {
+            if hd == 0 {
+                continue; // empty group: no data, no directory entry
+            }
+            row.bitmap[gi / 64] |= 1 << (gi % 64);
+            let r = row.headers.len();
+            let off = h.offsets[gi];
+            if r.is_multiple_of(16) {
+                row.base.push(off);
+            }
+            let low = off - row.base[r / 16];
+            row.low
+                .push(u16::try_from(low).expect("16 groups span < 2^16 words"));
+            row.headers.push(hd);
+        }
+        let mut acc = 0u32;
+        for w in &row.bitmap {
+            row.rank.push(acc);
+            acc += w.count_ones();
+        }
+        row
+    }
+
+    fn len(&self, row: &HybridCompactRow) -> usize {
+        row.n
+    }
+
+    fn parts(&self, row: &HybridCompactRow) -> Parts {
+        let sparse_groups = row
+            .headers
+            .iter()
+            .filter(|&&hd| hd > MAX_DENSE_HEADER)
+            .count();
+        let mask_words = if MASK { sparse_groups } else { 0 };
+        Parts {
+            meta: 8 * row.bitmap.len()
+                + 4 * row.rank.len()
+                + row.headers.len()
+                + 4 * row.base.len()
+                + 2 * row.low.len()
+                + 2 * mask_words,
+            dense: 2 * row.dense_words,
+            sparse: 2 * (row.payload.len() - row.dense_words - mask_words),
+        }
+    }
+
+    #[inline]
+    fn decode_window(&self, row: &HybridCompactRow, window: usize, out: &mut [u16; WINDOW]) {
+        let g = window / (GL / WINDOW);
+        let slot = window % (GL / WINDOW);
+        let word = row.bitmap[g / 64];
+        let bit = 1u64 << (g % 64);
+        if word & bit == 0 {
+            out.fill(0);
+            return;
+        }
+        let r = row.rank[g / 64] as usize + (word & (bit - 1)).count_ones() as usize;
+        let h = row.headers[r];
+        let off = row.base[r / 16] as usize + usize::from(row.low[r]);
+        if h <= MAX_DENSE_HEADER {
+            let width = usize::from(h);
+            row.extract
+                .run(&row.payload[off..off + width * STRIDE], width, slot, out);
+            return;
+        }
+        out.fill(0);
+        let k = usize::from(h - MAX_DENSE_HEADER);
+        let mut p = off;
+        if MASK {
+            let mask = row.payload[p];
+            p += 1;
+            if (mask >> slot) & 1 == 0 {
+                return;
+            }
+        }
+        for &pw in &row.payload[p..p + k] {
+            let window_of_pair = usize::from((pw & 0xFF) >> 4);
+            if window_of_pair == slot {
+                out[usize::from(pw & 0x0F)] = pw >> 8;
+            } else if window_of_pair > slot {
+                break;
+            }
+        }
+    }
+
+    fn decode_all(&self, row: &HybridCompactRow, out: &mut [u16]) {
+        assert_eq!(out.len(), row.n);
+        let mut w = [0u16; WINDOW];
+        for (i, chunk) in out.chunks_mut(WINDOW).enumerate() {
+            self.decode_window(row, i, &mut w);
+            chunk.copy_from_slice(&w[..chunk.len()]);
         }
     }
 }

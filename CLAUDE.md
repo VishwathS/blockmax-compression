@@ -112,5 +112,8 @@ Branch `explore/codec-bench` (not merged): the **codec lab** (`src/lab/`,
 `examples/codec_lab.rs`, `notes/code_map.md` §(f)): window-decode bench with
 `ParkerHybridRepro` (our reconstruction of Parker's hybrid, 2.53 GB vs his ~2.5 GB) and
 first variants. Results and next steps: `~/lsp-work/checkpoints/F2.md`, `F3.md`.
+Iteration H (checkpoints `H0.md`–`H6.md`): single-window extract (`lab/window.rs`),
+posting-list codecs PEF / OptPFD / Simple16 / Simple8b / VarintG8IU (`lab/posting.rs` and
+one file each), compact hybrid metadata (`HybridCompact`), per-term `_terms.csv` output.
 codec_lab follows the same run rules as grid_bench (taskset -c 2, one at a time,
 `results/<name>`, never overwrite).

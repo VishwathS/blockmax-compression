@@ -22,7 +22,8 @@
 //!    (`ns_value_full`). Median of `--reps` after one warm-up pass.
 //!
 //! Outputs (refuses to overwrite): `<out>.csv` (one row per level × codec × bin, plus
-//! bin `ALL`), `<out>_bins.csv`, `<out>_sbbound.csv`, `<out>.md` (summary).
+//! bin `ALL`), `<out>_bins.csv`, `<out>_sbbound.csv`, `<out>.md` (summary),
+//! `<out>_terms.csv` (stored bytes per term × codec × level, for H4).
 //!
 //! Run it pinned and niced: `nice -n 10 taskset -c 2 target/release/examples/codec_lab ...`
 
@@ -314,7 +315,8 @@ fn with_suffix(out: &Path, suffix: &str) -> PathBuf {
 
 fn run(o: Opts) -> Result<(), String> {
     let started = Instant::now();
-    let outputs = ["_bins.csv", "_sbbound.csv", ".csv", ".md"].map(|s| with_suffix(&o.out, s));
+    let outputs =
+        ["_bins.csv", "_sbbound.csv", ".csv", ".md", "_terms.csv"].map(|s| with_suffix(&o.out, s));
     for p in &outputs {
         if p.exists() {
             return Err(format!(
@@ -344,6 +346,8 @@ fn run(o: Opts) -> Result<(), String> {
     let mut sizes = vec![[[SizeAcc::default(); N_BINS]; 2]; nc];
     let mut sbb = [SbBound::default(); N_BINS];
     let mut term_bin = vec![0usize; n_terms];
+    // Per term: (block nonzeros, [codec][level] stored bytes), for `<out>_terms.csv` (H4).
+    let mut term_bytes: Vec<(u64, Vec<[u64; 2]>)> = Vec::with_capacity(n_terms);
     let mut nz_windows_per_bin = [0u64; N_BINS];
     let mut windows_per_bin = [0u64; N_BINS];
     let mut rng = SplitMix64::new(o.seed);
@@ -385,6 +389,7 @@ fn run(o: Opts) -> Result<(), String> {
             }
         }
 
+        let mut this_term = vec![[0u64; 2]; nc];
         for (ci, entry) in o.codecs.iter().enumerate() {
             for (li, (values, level_nz)) in [(brow, nz), (srow, sb_nz)].into_iter().enumerate() {
                 let mut v = ScanOne {
@@ -397,8 +402,10 @@ fn run(o: Opts) -> Result<(), String> {
                 };
                 entry.accept(&mut v);
                 sizes[ci][li][bin].add(values.len(), level_nz, v.parts);
+                this_term[ci][li] = v.parts.total() as u64;
             }
         }
+        term_bytes.push((nz, this_term));
         gb.release_row(t);
         gs.release_row(t);
         if t % 2000 == 0 {
@@ -720,6 +727,24 @@ fn run(o: Opts) -> Result<(), String> {
     }
     let mut f = create_new(&outputs[3])?;
     f.write_all(m.as_bytes()).map_err(|e| e.to_string())?;
+
+    // Per-term sizes (H4): one line per term × codec.
+    let mut s =
+        String::from("term,bin,nonzeros,query_occurrences,codec,blocks_bytes,superblocks_bytes\n");
+    for (t, (nz, per)) in term_bytes.iter().enumerate() {
+        for (ci, name) in names.iter().enumerate() {
+            let _ = writeln!(
+                s,
+                "{t},{},{nz},{},{name},{},{}",
+                term_bin[t],
+                occ(t),
+                per[ci][0],
+                per[ci][1]
+            );
+        }
+    }
+    let mut f = create_new(&outputs[4])?;
+    f.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
     print!("{m}");
     Ok(())
 }

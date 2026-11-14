@@ -19,8 +19,14 @@
 
 pub mod basic;
 pub mod ef;
+pub mod g8iu;
 pub mod hybrid;
+pub mod optpfd;
+pub mod pef;
 pub mod pfor;
+pub mod posting;
+pub mod simple;
+pub mod window;
 
 /// Values per window: the block maxes under one superblock (128-doc superblocks over
 /// 8-doc blocks).
@@ -102,6 +108,26 @@ pub enum LabEntry {
     PFor256,
     /// Elias-Fano positions (crate `sucds`) + 1-byte values.
     EliasFanoPosVal,
+    /// H2: SimdBp256 with the single-window extract.
+    SimdBp256Window,
+    /// H2: the hybrid with the single-window extract for dense groups.
+    HybridWindow,
+    /// H2: Hybrid+Mask with the single-window extract.
+    HybridMaskWindow,
+    /// H5: Hybrid+Window with compact metadata.
+    HybridWindowMeta,
+    /// H5: Hybrid+Mask+Window with compact metadata.
+    HybridMaskWindowMeta,
+    /// H3: Partitioned Elias-Fano positions + byte values.
+    PartitionedEf,
+    /// H3: OptPFD on gaps and values, 128-posting chunks.
+    OptPfd,
+    /// H3: Simple16 on gaps and values, 128-posting chunks.
+    Simple16,
+    /// H3: Simple8b on gaps and values, 128-posting chunks.
+    Simple8b,
+    /// H3: VarintG8IU on interleaved gaps and values, 128-posting chunks.
+    VarintG8iu,
 }
 
 /// Thresholds for the sparse-threshold sweep (idea c). T >= 128 equals no limit,
@@ -119,7 +145,32 @@ impl LabEntry {
         ]
     }
 
-    /// Every codec (F2 set + F3 ideas a-d).
+    /// H2: single-window extract variants.
+    pub fn h2() -> Vec<LabEntry> {
+        vec![
+            LabEntry::SimdBp256Window,
+            LabEntry::HybridWindow,
+            LabEntry::HybridMaskWindow,
+        ]
+    }
+
+    /// H5: compact hybrid metadata.
+    pub fn h5() -> Vec<LabEntry> {
+        vec![LabEntry::HybridWindowMeta, LabEntry::HybridMaskWindowMeta]
+    }
+
+    /// H3: Parker's codec list on the posting-list view of a row.
+    pub fn h3() -> Vec<LabEntry> {
+        vec![
+            LabEntry::PartitionedEf,
+            LabEntry::OptPfd,
+            LabEntry::Simple16,
+            LabEntry::Simple8b,
+            LabEntry::VarintG8iu,
+        ]
+    }
+
+    /// Every codec (F2 set + F3 ideas a-d + H2/H3).
     pub fn all() -> Vec<LabEntry> {
         let mut v = LabEntry::f2();
         v.extend([
@@ -129,6 +180,9 @@ impl LabEntry {
             LabEntry::PFor256,
             LabEntry::EliasFanoPosVal,
         ]);
+        v.extend(LabEntry::h2());
+        v.extend(LabEntry::h3());
+        v.extend(LabEntry::h5());
         v.extend(SWEEP_T.iter().map(|&t| LabEntry::HybridT(t)));
         v
     }
@@ -146,6 +200,20 @@ impl LabEntry {
             LabEntry::HybridMaskBranchless => v.visit(&hybrid::HybridMaskBranchless::unlimited()),
             LabEntry::PFor256 => v.visit(&pfor::PFor256),
             LabEntry::EliasFanoPosVal => v.visit(&ef::EliasFanoPosVal),
+            LabEntry::SimdBp256Window => v.visit(&basic::LabSimdBp256Window),
+            LabEntry::HybridWindow => v.visit(&hybrid::HybridWindow::unlimited()),
+            LabEntry::HybridMaskWindow => v.visit(&hybrid::HybridMaskWindow::unlimited()),
+            LabEntry::HybridWindowMeta => v.visit(&hybrid::HybridCompact::<false>),
+            LabEntry::HybridMaskWindowMeta => v.visit(&hybrid::HybridCompact::<true>),
+            LabEntry::PartitionedEf => v.visit(&pef::PartitionedEf),
+            LabEntry::OptPfd => v.visit(&posting::Chunked(optpfd::OptPfdChunk)),
+            LabEntry::Simple16 => v.visit(&posting::Chunked(simple::SimpleChunk(
+                simple::SimpleKind::S16,
+            ))),
+            LabEntry::Simple8b => v.visit(&posting::Chunked(simple::SimpleChunk(
+                simple::SimpleKind::S8b,
+            ))),
+            LabEntry::VarintG8iu => v.visit(&posting::Chunked(g8iu::G8iuChunk::default())),
         }
     }
 

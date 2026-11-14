@@ -184,3 +184,45 @@ impl<const STRIDE: usize> LabCodec for LabSimdBp<STRIDE> {
         }
     }
 }
+
+/// SimdBp256 read with the single-window extract (H2): same stored bytes and row as
+/// [`LabSimdBp256`], but a window is decoded from one packed register of its group
+/// (`lab::window`) instead of unpacking the whole group.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LabSimdBp256Window;
+
+impl LabCodec for LabSimdBp256Window {
+    type Row = (SimdBpRow, crate::lab::window::Extract);
+
+    fn name(&self) -> String {
+        "SimdBp256+Window".into()
+    }
+
+    fn encode(&self, values: &[u8]) -> Self::Row {
+        (
+            LabSimdBp256::default().encode(values),
+            crate::lab::window::Extract::best(),
+        )
+    }
+
+    fn len(&self, row: &Self::Row) -> usize {
+        row.0.n
+    }
+
+    fn parts(&self, row: &Self::Row) -> Parts {
+        LabSimdBp256::default().parts(&row.0)
+    }
+
+    #[inline]
+    fn decode_window(&self, row: &Self::Row, window: usize, out: &mut [u16; WINDOW]) {
+        let (r, ex) = row;
+        let g = window / 16; // 16 windows per 256-value group
+        let (s, e) = (r.starts[g] as usize, r.starts[g + 1] as usize);
+        // e - s = 16 × width; width 0 → zeros (handled by `run`).
+        ex.run(&r.words[s..e], (e - s) / 16, window % 16, out);
+    }
+
+    fn decode_all(&self, row: &Self::Row, out: &mut [u16]) {
+        LabSimdBp256::default().decode_all(&row.0, out)
+    }
+}
