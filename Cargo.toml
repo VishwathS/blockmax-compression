@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 bitpacking = "0.9.3"
 memmap2 = "0.9.12"
+sucds = "0.11.0"
 
 # `test = true` makes `cargo test` also run the unit tests inside this example.
 [[example]]

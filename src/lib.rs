@@ -21,6 +21,7 @@
 
 pub mod bp128;
 pub mod grid;
+pub mod lab;
 pub mod random_access;
 pub mod raw;
 pub mod registry;

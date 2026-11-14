@@ -207,6 +207,7 @@ dependencies = [
  "criterion",
  "memmap2",
  "proptest",
+ "sucds",
 ]
 
 [[package]]
@@ -738,6 +739,15 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "sucds"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13154d84875590003dc24e73e9ebd1c1884cada7e44d042bc60b56ff2268ec93"
+dependencies = [
+ "bytes",
+]
 
 [[package]]
 name = "syn"
