@@ -263,3 +263,63 @@ fn every_lab_codec_round_trips_every_smoke_row() {
         }
     }
 }
+
+/// I2: the window index costs exactly 16 bytes per sparse group with more than T pairs,
+/// and windows still decode right (the general round-trip tests cover every window too).
+#[test]
+fn window_index_size_is_16_bytes_per_indexed_group() {
+    use codecs::lab::hybrid::HybridCompact;
+    // Group 0: 3 pairs; group 1: 40 pairs; group 2: dense; group 3: empty; group 4: 9 pairs.
+    let mut v = vec![0u8; 5 * 256];
+    for i in [3, 100, 250] {
+        v[i] = 7;
+    }
+    for i in 0..40 {
+        v[256 + i * 6] = (i + 1) as u8;
+    }
+    for x in &mut v[512..768] {
+        *x = 200;
+    }
+    for i in 0..9 {
+        v[1024 + i * 25] = 9;
+    }
+    let base = HybridCompact::<true>;
+    let b = base.parts(&base.encode(&v)).total();
+    let sizes = [
+        (
+            HybridCompact::<true, 0>
+                .parts(&HybridCompact::<true, 0>.encode(&v))
+                .total(),
+            3,
+        ),
+        (
+            HybridCompact::<true, 4>
+                .parts(&HybridCompact::<true, 4>.encode(&v))
+                .total(),
+            2,
+        ),
+        (
+            HybridCompact::<true, 8>
+                .parts(&HybridCompact::<true, 8>.encode(&v))
+                .total(),
+            2,
+        ),
+        (
+            HybridCompact::<true, 16>
+                .parts(&HybridCompact::<true, 16>.encode(&v))
+                .total(),
+            1,
+        ),
+        (
+            HybridCompact::<true, 32>
+                .parts(&HybridCompact::<true, 32>.encode(&v))
+                .total(),
+            1,
+        ),
+    ];
+    for (s, indexed) in sizes {
+        assert_eq!(s, b + 16 * indexed);
+    }
+    check_row(&HybridCompact::<true, 0>, &v, "I2 shapes T0");
+    check_row(&HybridCompact::<true, 16>, &v, "I2 shapes T16");
+}

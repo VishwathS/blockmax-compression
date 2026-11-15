@@ -23,7 +23,9 @@
 //!
 //! Outputs (refuses to overwrite): `<out>.csv` (one row per level × codec × bin, plus
 //! bin `ALL`), `<out>_bins.csv`, `<out>_sbbound.csv`, `<out>.md` (summary),
-//! `<out>_terms.csv` (stored bytes per term × codec × level, for H4).
+//! `<out>_terms.csv` (stored bytes per term × codec × level, for H4), `<out>_runs.csv`
+//! (every speed run, `--speed-runs N`, default 1; the other files hold the median).
+//! SimdBp256 and ParkerHybridRepro are always added as controls (I3).
 //!
 //! Run it pinned and niced: `nice -n 10 taskset -c 2 target/release/examples/codec_lab ...`
 
@@ -58,6 +60,9 @@ struct Opts {
     check_windows: usize,
     max_terms: Option<usize>,
     speed: bool,
+    /// I3: the speed phase is measured this many times (interleaved per bin); the CSVs
+    /// report the median, `<out>_runs.csv` every run.
+    speed_runs: usize,
 }
 
 fn parse_args(args: &[String]) -> Result<Opts, String> {
@@ -94,13 +99,14 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
     let reps = num(take("reps"), "reps", 5)?;
     let seed = num(take("seed"), "seed", 42)? as u64;
     let check_windows = num(take("check-windows"), "check-windows", 64)?;
+    let speed_runs = num(take("speed-runs"), "speed-runs", 1)?;
     let max_terms = take("max-terms")
         .map(|s| {
             s.parse()
                 .map_err(|_| format!("--max-terms: not a number: {s}"))
         })
         .transpose()?;
-    let codecs = match take("codecs").as_deref() {
+    let mut codecs: Vec<LabEntry> = match take("codecs").as_deref() {
         None | Some("f2") => LabEntry::f2(),
         Some("all") => LabEntry::all(),
         Some(list) => list
@@ -111,8 +117,14 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
     if let Some(k) = map.keys().next() {
         return Err(format!("unknown option --{k}"));
     }
-    if reps == 0 || pool == 0 || samples == 0 {
-        return Err("--reps, --pool and --samples must be at least 1".into());
+    if reps == 0 || pool == 0 || samples == 0 || speed_runs == 0 {
+        return Err("--reps, --pool, --samples and --speed-runs must be at least 1".into());
+    }
+    // I3: every run carries the two controls (added in front if missing).
+    for control in [LabEntry::ParkerHybridRepro, LabEntry::SimdBp256] {
+        if !codecs.contains(&control) {
+            codecs.insert(0, control);
+        }
     }
     Ok(Opts {
         blocks,
@@ -127,6 +139,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
         check_windows,
         max_terms,
         speed,
+        speed_runs,
     })
 }
 
@@ -315,8 +328,15 @@ fn with_suffix(out: &Path, suffix: &str) -> PathBuf {
 
 fn run(o: Opts) -> Result<(), String> {
     let started = Instant::now();
-    let outputs =
-        ["_bins.csv", "_sbbound.csv", ".csv", ".md", "_terms.csv"].map(|s| with_suffix(&o.out, s));
+    let outputs = [
+        "_bins.csv",
+        "_sbbound.csv",
+        ".csv",
+        ".md",
+        "_terms.csv",
+        "_runs.csv",
+    ]
+    .map(|s| with_suffix(&o.out, s));
     for p in &outputs {
         if p.exists() {
             return Err(format!(
@@ -431,6 +451,8 @@ fn run(o: Opts) -> Result<(), String> {
 
     // ---- speed ----
     let mut speed: Vec<[Option<Speed>; N_BINS]> = vec![[None; N_BINS]; nc];
+    // I3: every run's numbers, per (codec, bin).
+    let mut speed_runs: Vec<Vec<Vec<Speed>>> = vec![vec![Vec::new(); N_BINS]; nc];
     let mut pool_info: [(usize, &str); N_BINS] = [(0, ""); N_BINS];
     let speed_start = Instant::now();
     if o.speed {
@@ -489,21 +511,34 @@ fn run(o: Opts) -> Result<(), String> {
                     })
                     .collect()
             };
-            for (ci, entry) in o.codecs.iter().enumerate() {
-                let mut v = SpeedOne {
-                    block_rows: &block_rows,
-                    sb_rows: &sb_rows,
-                    samples_any: &samples_any,
-                    samples_nz: if samples_nz.is_empty() {
-                        &samples_any
-                    } else {
-                        &samples_nz
-                    },
-                    reps: o.reps,
-                    result: Speed::default(),
-                };
-                entry.accept(&mut v);
-                speed[ci][bin] = Some(v.result);
+            // I3: runs interleaved (run 1: all codecs, run 2: all codecs, ...).
+            for _run in 0..o.speed_runs {
+                for (ci, entry) in o.codecs.iter().enumerate() {
+                    let mut v = SpeedOne {
+                        block_rows: &block_rows,
+                        sb_rows: &sb_rows,
+                        samples_any: &samples_any,
+                        samples_nz: if samples_nz.is_empty() {
+                            &samples_any
+                        } else {
+                            &samples_nz
+                        },
+                        reps: o.reps,
+                        result: Speed::default(),
+                    };
+                    entry.accept(&mut v);
+                    speed_runs[ci][bin].push(v.result);
+                }
+            }
+            for ci in 0..nc {
+                let r = &speed_runs[ci][bin];
+                let med = |f: fn(&Speed) -> f64| median(r.iter().map(f).collect());
+                speed[ci][bin] = Some(Speed {
+                    ns_window: med(|x| x.ns_window),
+                    ns_window_nz: med(|x| x.ns_window_nz),
+                    ns_value_full_blocks: med(|x| x.ns_value_full_blocks),
+                    ns_value_full_sb: med(|x| x.ns_value_full_sb),
+                });
             }
             eprintln!(
                 "  speed: bin {bin} ({} pool terms, {}) done, {:.0} s",
@@ -744,6 +779,24 @@ fn run(o: Opts) -> Result<(), String> {
         }
     }
     let mut f = create_new(&outputs[4])?;
+    f.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
+
+    // I3: every speed run (blocks: window + full-row ns; superblocks: full-row ns/value).
+    let mut s = String::from(
+        "codec,bin,run,ns_window,ns_window_nz,ns_value_full_blocks,ns_value_full_sb\n",
+    );
+    for (ci, name) in names.iter().enumerate() {
+        for (b, runs) in speed_runs[ci].iter().enumerate() {
+            for (k, x) in runs.iter().enumerate() {
+                let _ = writeln!(
+                    s,
+                    "{name},{b},{k},{:.3},{:.3},{:.4},{:.4}",
+                    x.ns_window, x.ns_window_nz, x.ns_value_full_blocks, x.ns_value_full_sb
+                );
+            }
+        }
+    }
+    let mut f = create_new(&outputs[5])?;
     f.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
     print!("{m}");
     Ok(())

@@ -333,8 +333,8 @@ mod tests {
 // ---------------------------------------------------------------------------------
 
 /// H5: the hybrid (`MASK` optional, dense groups read with the window extract) with
-/// smaller per-group metadata. The payload is the same bytes as [`Hybrid`]'s; only the
-/// group directory changes:
+/// smaller per-group metadata. The payload is the same bytes as [`Hybrid`]'s (plus the
+/// I2 window index, if any); only the group directory changes:
 ///
 /// ```text
 /// nonempty: u64 bitmap, bit g = group g has any nonzero      (1 bit per group)
@@ -342,12 +342,20 @@ mod tests {
 /// for the r-th NONEMPTY group only:
 ///   headers: u8                                              (as in Hybrid)
 ///   base:    u32 per 16 nonempty groups = payload word index of the first of them
-///   low:     u16 = offset from that base (16 groups × ≤ 128 words < 2^16)
+///   low:     u16 = offset from that base (16 groups × ≤ 136 words < 2^16)
 /// ```
 /// Per group: 0.19 B, plus 3.25 B per nonempty group, instead of 5 B per group.
 /// An empty window costs one bit test; others add a popcount rank.
+///
+/// **I2 window index** (`IDX_T`): a sparse group with more than `IDX_T` pairs also stores
+/// 16 bytes (8 u16 words, after the mask word if any): byte `s` = number of pairs before
+/// window `s`. A window then reads only its own pairs (`[c[s], c[s+1])`, `c[16] = k`)
+/// instead of scanning from the group start. `IDX_T = NO_IDX` = never (the H5 codec).
 #[derive(Clone, Copy, Debug)]
-pub struct HybridCompact<const MASK: bool>;
+pub struct HybridCompact<const MASK: bool, const IDX_T: usize = NO_IDX>;
+
+/// `IDX_T` value meaning "no window index".
+pub const NO_IDX: usize = usize::MAX;
 
 pub struct HybridCompactRow {
     n: usize,
@@ -358,17 +366,47 @@ pub struct HybridCompactRow {
     low: Vec<u16>,
     payload: Vec<u16>,
     dense_words: usize,
+    /// Payload words used by window indexes (I2), for the size breakdown.
+    index_words: usize,
     extract: Extract,
 }
 
-impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
+impl<const MASK: bool, const IDX_T: usize> HybridCompact<MASK, IDX_T> {
+    /// Directory lookup: (header, payload offset) of group `g`, or None if empty.
+    #[inline]
+    fn locate(row: &HybridCompactRow, g: usize) -> Option<(u8, usize)> {
+        let word = row.bitmap[g / 64];
+        let bit = 1u64 << (g % 64);
+        if word & bit == 0 {
+            return None;
+        }
+        let r = row.rank[g / 64] as usize + (word & (bit - 1)).count_ones() as usize;
+        Some((
+            row.headers[r],
+            row.base[r / 16] as usize + usize::from(row.low[r]),
+        ))
+    }
+
+    /// Does a sparse group with `k` pairs carry a window index?
+    #[inline]
+    const fn has_index(k: usize) -> bool {
+        IDX_T != NO_IDX && k > IDX_T
+    }
+}
+
+impl<const MASK: bool, const IDX_T: usize> LabCodec for HybridCompact<MASK, IDX_T> {
     type Row = HybridCompactRow;
 
     fn name(&self) -> String {
-        if MASK {
-            "Hybrid+Mask+Window+Meta".into()
+        let base = if MASK {
+            "Hybrid+Mask+Window+Meta"
         } else {
-            "Hybrid+Window+Meta".into()
+            "Hybrid+Window+Meta"
+        };
+        if IDX_T == NO_IDX {
+            base.into()
+        } else {
+            format!("{base}+Idx{IDX_T}")
         }
     }
 
@@ -382,8 +420,9 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
             headers: Vec::new(),
             base: Vec::new(),
             low: Vec::new(),
-            payload: h.payload,
+            payload: Vec::with_capacity(h.payload.len()),
             dense_words: h.dense_words,
+            index_words: 0,
             extract: h.extract,
         };
         for (gi, &hd) in h.headers.iter().enumerate() {
@@ -392,7 +431,7 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
             }
             row.bitmap[gi / 64] |= 1 << (gi % 64);
             let r = row.headers.len();
-            let off = h.offsets[gi];
+            let off = u32::try_from(row.payload.len()).expect("payload < 2^32 words");
             if r.is_multiple_of(16) {
                 row.base.push(off);
             }
@@ -400,6 +439,31 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
             row.low
                 .push(u16::try_from(low).expect("16 groups span < 2^16 words"));
             row.headers.push(hd);
+            // Copy the group's data, inserting the window index for big sparse groups.
+            let src = h.offsets[gi] as usize;
+            if hd <= MAX_DENSE_HEADER {
+                let len = usize::from(hd) * STRIDE;
+                row.payload.extend_from_slice(&h.payload[src..src + len]);
+            } else {
+                let k = usize::from(hd - MAX_DENSE_HEADER);
+                let m = usize::from(MASK);
+                row.payload.extend_from_slice(&h.payload[src..src + m]);
+                let pairs = &h.payload[src + m..src + m + k];
+                if Self::has_index(k) {
+                    let mut c = [0u8; 16];
+                    for (s, cs) in c.iter_mut().enumerate() {
+                        *cs = pairs
+                            .iter()
+                            .filter(|&&pw| usize::from((pw & 0xFF) >> 4) < s)
+                            .count() as u8;
+                    }
+                    for pair in c.chunks(2) {
+                        row.payload.push(u16::from_le_bytes([pair[0], pair[1]]));
+                    }
+                    row.index_words += 8;
+                }
+                row.payload.extend_from_slice(pairs);
+            }
         }
         let mut acc = 0u32;
         for w in &row.bitmap {
@@ -426,9 +490,10 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
                 + row.headers.len()
                 + 4 * row.base.len()
                 + 2 * row.low.len()
-                + 2 * mask_words,
+                + 2 * mask_words
+                + 2 * row.index_words,
             dense: 2 * row.dense_words,
-            sparse: 2 * (row.payload.len() - row.dense_words - mask_words),
+            sparse: 2 * (row.payload.len() - row.dense_words - mask_words - row.index_words),
         }
     }
 
@@ -436,15 +501,10 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
     fn decode_window(&self, row: &HybridCompactRow, window: usize, out: &mut [u16; WINDOW]) {
         let g = window / (GL / WINDOW);
         let slot = window % (GL / WINDOW);
-        let word = row.bitmap[g / 64];
-        let bit = 1u64 << (g % 64);
-        if word & bit == 0 {
+        let Some((h, off)) = Self::locate(row, g) else {
             out.fill(0);
             return;
-        }
-        let r = row.rank[g / 64] as usize + (word & (bit - 1)).count_ones() as usize;
-        let h = row.headers[r];
-        let off = row.base[r / 16] as usize + usize::from(row.low[r]);
+        };
         if h <= MAX_DENSE_HEADER {
             let width = usize::from(h);
             row.extract
@@ -461,6 +521,17 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
                 return;
             }
         }
+        if Self::has_index(k) {
+            // I2: jump straight to this window's pairs.
+            let byte = |s: usize| (row.payload[p + s / 2] >> (8 * (s % 2))) as u8 as usize;
+            let lo = byte(slot);
+            let hi = if slot == 15 { k } else { byte(slot + 1) };
+            let pairs = &row.payload[p + 8..p + 8 + k];
+            for &pw in &pairs[lo..hi] {
+                out[usize::from(pw & 0x0F)] = pw >> 8;
+            }
+            return;
+        }
         for &pw in &row.payload[p..p + k] {
             let window_of_pair = usize::from((pw & 0xFF) >> 4);
             if window_of_pair == slot {
@@ -471,12 +542,37 @@ impl<const MASK: bool> LabCodec for HybridCompact<MASK> {
         }
     }
 
+    /// Sequential decode: walks the groups in order (no rank needed).
     fn decode_all(&self, row: &HybridCompactRow, out: &mut [u16]) {
         assert_eq!(out.len(), row.n);
-        let mut w = [0u16; WINDOW];
-        for (i, chunk) in out.chunks_mut(WINDOW).enumerate() {
-            self.decode_window(row, i, &mut w);
-            chunk.copy_from_slice(&w[..chunk.len()]);
+        let mut buf = [0u16; GL];
+        let kernel = Kernel::best(STRIDE);
+        let mut r = 0usize; // nonempty groups seen
+        for (g, chunk) in out.chunks_mut(GL).enumerate() {
+            if row.bitmap[g / 64] & (1 << (g % 64)) == 0 {
+                chunk.fill(0);
+                continue;
+            }
+            let h = row.headers[r];
+            let off = row.base[r / 16] as usize + usize::from(row.low[r]);
+            r += 1;
+            if h <= MAX_DENSE_HEADER {
+                let width = usize::from(h);
+                let words = &row.payload[off..off + width * STRIDE];
+                if chunk.len() == GL {
+                    kernel.unpack(STRIDE, width, words, chunk);
+                } else {
+                    kernel.unpack(STRIDE, width, words, &mut buf);
+                    chunk.copy_from_slice(&buf[..chunk.len()]);
+                }
+            } else {
+                chunk.fill(0);
+                let k = usize::from(h - MAX_DENSE_HEADER);
+                let p = off + usize::from(MASK) + if Self::has_index(k) { 8 } else { 0 };
+                for &pw in &row.payload[p..p + k] {
+                    chunk[usize::from(pw & 0xFF)] = pw >> 8;
+                }
+            }
         }
     }
 }

@@ -118,6 +118,9 @@ pub enum LabEntry {
     HybridWindowMeta,
     /// H5: Hybrid+Mask+Window with compact metadata.
     HybridMaskWindowMeta,
+    /// I2: Hybrid+Mask+Window+Meta with a per-window pair index in sparse groups of more
+    /// than T pairs (T must be one of [`IDX_T`]).
+    HybridIdx(usize),
     /// H3: Partitioned Elias-Fano positions + byte values.
     PartitionedEf,
     /// H3: OptPFD on gaps and values, 128-posting chunks.
@@ -133,6 +136,9 @@ pub enum LabEntry {
 /// Thresholds for the sparse-threshold sweep (idea c). T >= 128 equals no limit,
 /// because a sparse group always has fewer than 128 pairs.
 pub const SWEEP_T: [usize; 8] = [0, 1, 2, 4, 8, 16, 32, 64];
+
+/// I2: pair-count thresholds above which a sparse group gets a window index.
+pub const IDX_T: [usize; 5] = [0, 4, 8, 16, 32];
 
 impl LabEntry {
     /// The F2 starting set.
@@ -159,6 +165,11 @@ impl LabEntry {
         vec![LabEntry::HybridWindowMeta, LabEntry::HybridMaskWindowMeta]
     }
 
+    /// I2: window-index variants.
+    pub fn i2() -> Vec<LabEntry> {
+        IDX_T.iter().map(|&t| LabEntry::HybridIdx(t)).collect()
+    }
+
     /// H3: Parker's codec list on the posting-list view of a row.
     pub fn h3() -> Vec<LabEntry> {
         vec![
@@ -183,6 +194,7 @@ impl LabEntry {
         v.extend(LabEntry::h2());
         v.extend(LabEntry::h3());
         v.extend(LabEntry::h5());
+        v.extend(LabEntry::i2());
         v.extend(SWEEP_T.iter().map(|&t| LabEntry::HybridT(t)));
         v
     }
@@ -205,6 +217,12 @@ impl LabEntry {
             LabEntry::HybridMaskWindow => v.visit(&hybrid::HybridMaskWindow::unlimited()),
             LabEntry::HybridWindowMeta => v.visit(&hybrid::HybridCompact::<false>),
             LabEntry::HybridMaskWindowMeta => v.visit(&hybrid::HybridCompact::<true>),
+            LabEntry::HybridIdx(0) => v.visit(&hybrid::HybridCompact::<true, 0>),
+            LabEntry::HybridIdx(4) => v.visit(&hybrid::HybridCompact::<true, 4>),
+            LabEntry::HybridIdx(8) => v.visit(&hybrid::HybridCompact::<true, 8>),
+            LabEntry::HybridIdx(16) => v.visit(&hybrid::HybridCompact::<true, 16>),
+            LabEntry::HybridIdx(32) => v.visit(&hybrid::HybridCompact::<true, 32>),
+            LabEntry::HybridIdx(t) => panic!("HybridIdx({t}): T must be one of {IDX_T:?}"),
             LabEntry::PartitionedEf => v.visit(&pef::PartitionedEf),
             LabEntry::OptPfd => v.visit(&posting::Chunked(optpfd::OptPfdChunk)),
             LabEntry::Simple16 => v.visit(&posting::Chunked(simple::SimpleChunk(
