@@ -18,6 +18,11 @@ test = true
 name = "grid_bench"
 test = true
 
+# Iteration K: replays real search traces against the lab codecs.
+[[example]]
+name = "trace_replay"
+test = true
+
 [dev-dependencies]
 criterion = "0.8.2"
 proptest = "1.12.0"

@@ -34,7 +34,7 @@
 //! ```
 
 use crate::lab::posting::{BitWriter, get_bits, postings, select_in_word, upper_bound};
-use crate::lab::{LabCodec, Parts, WINDOW};
+use crate::lab::{GROUP, LabCodec, Parts, WINDOW};
 
 /// Cut points every GRAIN elements.
 pub const GRAIN: usize = 32;
@@ -330,9 +330,25 @@ impl LabCodec for PartitionedEf {
 
     #[inline]
     fn decode_window(&self, row: &PefRow, window: usize, out: &mut [u16; WINDOW]) {
+        Self::decode_range(row, window * WINDOW, out);
+    }
+
+    /// One group: the same partition scan as a window, over 256 positions.
+    fn decode_group(&self, row: &PefRow, g: usize, out: &mut [u16; GROUP]) {
+        Self::decode_range(row, g * GROUP, out);
+    }
+
+    fn decode_all(&self, row: &PefRow, out: &mut [u16]) {
+        Self::decode_all_impl(row, out)
+    }
+}
+
+impl PartitionedEf {
+    /// Decodes positions [a, a + out.len()) (past the end: 0).
+    #[inline]
+    fn decode_range(row: &PefRow, a: usize, out: &mut [u16]) {
         out.fill(0);
-        let a = window * WINDOW;
-        let b = a + WINDOW;
+        let b = a + out.len();
         // First partition whose upper bound is >= a.
         let mut k = if a == 0 {
             0
@@ -353,7 +369,7 @@ impl LabCodec for PartitionedEf {
         }
     }
 
-    fn decode_all(&self, row: &PefRow, out: &mut [u16]) {
+    fn decode_all_impl(row: &PefRow, out: &mut [u16]) {
         assert_eq!(out.len(), row.n);
         out.fill(0);
         for k in 0..row.upper.len() {

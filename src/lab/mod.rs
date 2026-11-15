@@ -25,6 +25,7 @@ pub mod optpfd;
 pub mod pef;
 pub mod pfor;
 pub mod posting;
+pub mod replay;
 pub mod simple;
 pub mod window;
 
@@ -83,6 +84,48 @@ pub trait LabCodec {
 
     /// Decodes the whole row. `out.len()` must equal `len(row)`.
     fn decode_all(&self, row: &Self::Row, out: &mut [u16]);
+
+    /// K (replay): decodes the 256-value group `g` (values `256 g .. 256 g + 256`; positions
+    /// past the end of the row are 0) — what a stateful search cursor does on its first
+    /// read of a group before serving the group's other windows from the buffer.
+    /// Default: the group's 16 windows one by one. Codecs override it with their natural
+    /// whole-group decode.
+    fn decode_group(&self, row: &Self::Row, g: usize, out: &mut [u16; GROUP]) {
+        let nw = num_windows(self.len(row));
+        for s in 0..GROUP / WINDOW {
+            let w = g * (GROUP / WINDOW) + s;
+            let dst: &mut [u16; WINDOW] =
+                (&mut out[s * WINDOW..(s + 1) * WINDOW]).try_into().unwrap();
+            if w < nw {
+                self.decode_window(row, w, dst);
+            } else {
+                dst.fill(0);
+            }
+        }
+    }
+
+    /// K (replay): group `g` will be read soon (software prefetch of its data). Default:
+    /// nothing; see [`LabCodec::HAS_PREFETCH`].
+    #[inline]
+    fn prefetch_group(&self, _row: &Self::Row, _g: usize) {}
+
+    /// True if [`LabCodec::prefetch_group`] does something for this codec.
+    const HAS_PREFETCH: bool = false;
+}
+
+/// K (replay): values per group read by [`LabCodec::decode_group`] (one AVX2 SIMDBP group).
+pub const GROUP: usize = 256;
+
+/// Prefetches the cache line holding `p` (no-op off x86_64).
+#[inline(always)]
+pub fn prefetch_ptr<T>(p: *const T) {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: prefetch never faults, whatever the address.
+    unsafe {
+        std::arch::x86_64::_mm_prefetch(p as *const i8, std::arch::x86_64::_MM_HINT_T0);
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = p;
 }
 
 /// Something that runs once per codec, generically (so the codec's code is inlined

@@ -33,7 +33,7 @@
 //!   (`usize::MAX` = no limit). Used for the threshold sweep.
 
 use crate::lab::window::Extract;
-use crate::lab::{LabCodec, Parts, WINDOW, bit_width};
+use crate::lab::{GROUP, LabCodec, Parts, WINDOW, bit_width, prefetch_ptr};
 use crate::simdbp::Kernel;
 
 /// Values per group (256 = one AVX2 SIMDBP group).
@@ -302,6 +302,37 @@ impl<const MASK: bool, const BRANCHLESS: bool, const WIN: bool> LabCodec
             }
         }
     }
+    /// One group: full unpack (dense) or scatter of all pairs (sparse).
+    fn decode_group(&self, row: &HybridRow, g: usize, out: &mut [u16; GROUP]) {
+        let Some(&h) = row.headers.get(g) else {
+            out.fill(0);
+            return;
+        };
+        let off = row.offsets[g] as usize;
+        if h == 0 {
+            out.fill(0);
+        } else if h <= MAX_DENSE_HEADER {
+            let width = usize::from(h);
+            row.kernel
+                .unpack(STRIDE, width, &row.payload[off..off + width * STRIDE], out);
+        } else {
+            out.fill(0);
+            let k = usize::from(h - MAX_DENSE_HEADER);
+            let p = off + usize::from(MASK);
+            for &pw in &row.payload[p..p + k] {
+                out[usize::from(pw & 0xFF)] = pw >> 8;
+            }
+        }
+    }
+
+    #[inline]
+    fn prefetch_group(&self, row: &HybridRow, g: usize) {
+        if let Some(&off) = row.offsets.get(g) {
+            prefetch_ptr(row.payload.as_ptr().wrapping_add(off as usize));
+        }
+    }
+
+    const HAS_PREFETCH: bool = true;
 }
 
 #[cfg(test)]
@@ -575,4 +606,43 @@ impl<const MASK: bool, const IDX_T: usize> LabCodec for HybridCompact<MASK, IDX_
             }
         }
     }
+    /// One group: one directory lookup, then full unpack (dense) or scatter (sparse).
+    fn decode_group(&self, row: &HybridCompactRow, g: usize, out: &mut [u16; GROUP]) {
+        if g >= row.n.div_ceil(GL) {
+            out.fill(0);
+            return;
+        }
+        let Some((h, off)) = Self::locate(row, g) else {
+            out.fill(0);
+            return;
+        };
+        if h <= MAX_DENSE_HEADER {
+            let width = usize::from(h);
+            Kernel::best(STRIDE).unpack(
+                STRIDE,
+                width,
+                &row.payload[off..off + width * STRIDE],
+                out,
+            );
+        } else {
+            out.fill(0);
+            let k = usize::from(h - MAX_DENSE_HEADER);
+            let p = off + usize::from(MASK) + if Self::has_index(k) { 8 } else { 0 };
+            for &pw in &row.payload[p..p + k] {
+                out[usize::from(pw & 0xFF)] = pw >> 8;
+            }
+        }
+    }
+
+    /// Directory lookup now, then prefetch the group's first payload line.
+    #[inline]
+    fn prefetch_group(&self, row: &HybridCompactRow, g: usize) {
+        if g < row.n.div_ceil(GL)
+            && let Some((_, off)) = Self::locate(row, g)
+        {
+            prefetch_ptr(row.payload.as_ptr().wrapping_add(off));
+        }
+    }
+
+    const HAS_PREFETCH: bool = true;
 }

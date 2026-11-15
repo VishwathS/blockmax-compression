@@ -520,3 +520,12 @@ A fast offline loop for codec ideas, measured the way search reads block maxes: 
 | `tests/lab.rs` | every lab codec on synthetic rows (13 lengths incl. 0, 1, 15–17, 255–257, partial groups; 7 densities; clustered) and every row of both smoke grids: whole row AND every window; parts add up; hand-computed hybrid sizes and tie rules; threshold behaviour; T0 payload = SimdBp256 payload; PFor payload ≤ hybrid payload. | hand-computed cases: yes; round trips: no. |
 
 Caveats: random windows, no group caching between calls (Parker's `Decompressor` keeps the last group, and search visits superblocks in sorted order), so `ns_window` is an uncached upper bound for SIMDBP-style codecs. All timings: nairobi P-core (`taskset -c 2`), AVX2 kernels.
+
+## (g) Iteration K: trace replay (branch `k-replay`)
+- `LabCodec::decode_group` (256-value group, default = 16 windows) and `prefetch_group` (default no-op,
+  `HAS_PREFETCH`): overridden for Raw, SimdBp128/256, SimdBp256+Window, Hybrid*, HybridCompact*, Chunked
+  posting codecs and PEF.
+- `src/lab/replay.rs`: trace parser (hp-lab `search --trace-reads` format), replay policies window / group /
+  adaptive (+ prefetch), checksum against the plain values, `AccessStats` (K1).
+- `examples/trace_replay.rs`: the bench; `tests/lab_replay.rs`: decode_group == decode_all for every codec,
+  every policy == reference checksum for every codec.

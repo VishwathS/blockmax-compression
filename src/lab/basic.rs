@@ -14,7 +14,7 @@ use crate::simdbp::{Kernel, SimdBp};
 /// Largest group the lab's SIMDBP rows support (256 = AVX2). The scratch buffer is
 /// this size for every codec on the bench, so all pay the same zero-fill per window.
 const BUF: usize = 256;
-use crate::{BlockCodec, lab::LabCodec, lab::Parts, lab::WINDOW};
+use crate::{BlockCodec, lab::GROUP, lab::LabCodec, lab::Parts, lab::WINDOW, lab::prefetch_ptr};
 
 /// One byte per value; a window is a 16-byte copy.
 #[derive(Clone, Copy, Debug, Default)]
@@ -64,6 +64,21 @@ impl LabCodec for LabRaw {
         assert_eq!(out.len(), row.len());
         for (o, &v) in out.iter_mut().zip(row) {
             *o = u16::from(v);
+        }
+    }
+
+    fn decode_group(&self, row: &Vec<u8>, g: usize, out: &mut [u16; GROUP]) {
+        let start = (g * GROUP).min(row.len());
+        let src = &row[start..(start + GROUP).min(row.len())];
+        if src.len() == GROUP {
+            for (o, &v) in out.iter_mut().zip(src) {
+                *o = u16::from(v);
+            }
+        } else {
+            out.fill(0);
+            for (o, &v) in out.iter_mut().zip(src) {
+                *o = u16::from(v);
+            }
         }
     }
 }
@@ -183,6 +198,37 @@ impl<const STRIDE: usize> LabCodec for LabSimdBp<STRIDE> {
             }
         }
     }
+    /// Unpacks the 256/GL SIMDBP groups under `g` straight into `out` (the padding of the
+    /// last group is zero; groups past the end of the row are zero-filled).
+    fn decode_group(&self, row: &SimdBpRow, g: usize, out: &mut [u16; GROUP]) {
+        let per = GROUP / Self::GL;
+        let n_groups = row.starts.len() - 1;
+        for (i, chunk) in out.chunks_mut(Self::GL).enumerate() {
+            let sg = g * per + i;
+            if sg >= n_groups {
+                chunk.fill(0);
+                continue;
+            }
+            let (s, e) = (row.starts[sg] as usize, row.starts[sg + 1] as usize);
+            let width = (e - s) / STRIDE;
+            if width == 0 {
+                chunk.fill(0);
+            } else {
+                row.kernel.unpack(STRIDE, width, &row.words[s..e], chunk);
+            }
+        }
+    }
+
+    /// Like Parker's `Decompressor::prefetch`: the first line of the group's data.
+    #[inline]
+    fn prefetch_group(&self, row: &SimdBpRow, g: usize) {
+        let sg = g * (GROUP / Self::GL);
+        if let Some(&s) = row.starts.get(sg) {
+            prefetch_ptr(row.words.as_ptr().wrapping_add(s as usize));
+        }
+    }
+
+    const HAS_PREFETCH: bool = true;
 }
 
 /// SimdBp256 read with the single-window extract (H2): same stored bytes and row as
@@ -225,4 +271,14 @@ impl LabCodec for LabSimdBp256Window {
     fn decode_all(&self, row: &Self::Row, out: &mut [u16]) {
         LabSimdBp256::default().decode_all(&row.0, out)
     }
+    fn decode_group(&self, row: &Self::Row, g: usize, out: &mut [u16; GROUP]) {
+        LabSimdBp256::default().decode_group(&row.0, g, out)
+    }
+
+    #[inline]
+    fn prefetch_group(&self, row: &Self::Row, g: usize) {
+        LabSimdBp256::default().prefetch_group(&row.0, g)
+    }
+
+    const HAS_PREFETCH: bool = true;
 }

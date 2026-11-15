@@ -12,7 +12,7 @@
 //! the skip table, the other positions are stored as d-gaps; codecs store `gap - 1`
 //! and `value - 1` (both are >= 1), so the smallest gap/value costs zero bits.
 
-use crate::lab::{LabCodec, Parts, WINDOW};
+use crate::lab::{GROUP, LabCodec, Parts, WINDOW};
 
 /// Postings per chunk (skip-table granularity) for the chunked codecs.
 pub const CHUNK: usize = 128;
@@ -275,6 +275,31 @@ impl<C: ChunkCodec> LabCodec for Chunked<C> {
             for i in 0..n {
                 out[pos[i] as usize] = u16::from(val[i]);
             }
+        }
+    }
+    /// One group = positions [256 g, 256 g + 256): decodes each overlapping chunk once.
+    fn decode_group(&self, row: &ChunkedRow, g: usize, out: &mut [u16; GROUP]) {
+        out.fill(0);
+        if row.first.is_empty() {
+            return;
+        }
+        let a = (g * GROUP) as u32;
+        let b = a + GROUP as u32;
+        let mut c = upper_bound(&row.first, a).saturating_sub(1);
+        let mut pos = [0u32; CHUNK];
+        let mut val = [0u8; CHUNK];
+        while c < row.first.len() && row.first[c] < b {
+            self.decode(row, c, &mut pos, &mut val);
+            let n = Self::chunk_len(row, c);
+            let mut i = pos[..n].partition_point(|&p| p < a);
+            while i < n && pos[i] < b {
+                out[(pos[i] - a) as usize] = u16::from(val[i]);
+                i += 1;
+            }
+            if i < n {
+                return;
+            }
+            c += 1;
         }
     }
 }
