@@ -529,3 +529,12 @@ Caveats: random windows, no group caching between calls (Parker's `Decompressor`
   adaptive (+ prefetch), checksum against the plain values, `AccessStats` (K1).
 - `examples/trace_replay.rs`: the bench; `tests/lab_replay.rs`: decode_group == decode_all for every codec,
   every policy == reference checksum for every codec.
+- Measured (2026-11-15; details in `~/lsp-work/checkpoints/K1.md`, `K2.md`, `K5.md`):
+  - Real reads cluster: 55.5% (config A) / 89.8% (B) of reads hit the term's current 256-group, against 0.02% in
+    the random lab.
+  - With group reuse, ParkerHybridRepro_T32 ≈ SimdBp256 (12.5 vs 13.0 ns/read at A, 3.09 vs 3.01 at B) at 0.38×
+    the bytes. Idx8 is ~40% slower than SimdBp256 in group mode. The mask/meta layout flips to a loss.
+  - The H4 smoothed mix still wins: −25% (A) / −12% (B) vs ParkerHybridRepro at 2.5 GB.
+  - **Calibration warning:** the replay under-predicts hp-lab end-to-end costs. Idx8 group mode was predicted at
+    ~+1 ms/query at B; hp-lab `--hybrid-reuse` measured +8.5 ms. The replay ranked window extract behind group
+    decode at B, but end-to-end it wins (−3%). Use the replay for codec ordering, not for absolute search cost.
