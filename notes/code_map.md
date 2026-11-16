@@ -538,3 +538,9 @@ Caveats: random windows, no group caching between calls (Parker's `Decompressor`
   - **Calibration warning:** the replay under-predicts hp-lab end-to-end costs. Idx8 group mode was predicted at
     ~+1 ms/query at B; hp-lab `--hybrid-reuse` measured +8.5 ms. The replay ranked window extract behind group
     decode at B, but end-to-end it wins (−3%). Use the replay for codec ordering, not for absolute search cost.
+- End-to-end check in hp-lab (iteration L, 2026-11-15; `~/lsp-work/checkpoints/L1.md`, `L6.md`): the K2 ordering
+  **held**. ParkerHybridRepro T32 read with SIMDBP's decode-cache loop is +0.8% (A) / +1.2% (B) vs SIMDBP in
+  `search` at 4.06 vs 12.21 GB of block maxes. T64 is +0.9% / +2.9%. The Idx8 cursor (R) stays +4.6% / +82%. The
+  replay's per-read gap (T32 ≈ SimdBp256 ±3%) matched the measured end-to-end gap here, because the T loop has the
+  same shape as SIMDBP's. The Idx8 cursor's ~8× under-prediction came from loop overhead that the replay does not
+  model.
