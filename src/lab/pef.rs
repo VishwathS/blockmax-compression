@@ -83,6 +83,26 @@ pub struct PefRow {
     values: Vec<u8>,
 }
 
+impl PefRow {
+    /// M2 (hp-lab cold rows): drops spare Vec capacity.
+    pub fn shrink_to_fit(&mut self) {
+        self.upper.shrink_to_fit();
+        self.rank.shrink_to_fit();
+        self.off.shrink_to_fit();
+        self.kind.shrink_to_fit();
+        self.bits.shrink_to_fit();
+        self.values.shrink_to_fit();
+    }
+
+    /// M2: heap bytes held by the row (Vec capacities), i.e. what it costs resident.
+    pub fn heap_bytes(&self) -> usize {
+        4 * (self.upper.capacity() + self.rank.capacity() + self.off.capacity())
+            + self.kind.capacity()
+            + 8 * self.bits.capacity()
+            + self.values.capacity()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PartitionedEf;
 

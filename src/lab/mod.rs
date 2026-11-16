@@ -22,6 +22,7 @@ pub mod ef;
 pub mod g8iu;
 pub mod hybrid;
 pub mod optpfd;
+pub mod packed_pairs;
 pub mod pef;
 pub mod pfor;
 pub mod posting;
@@ -164,6 +165,8 @@ pub enum LabEntry {
     /// I2: Hybrid+Mask+Window+Meta with a per-window pair index in sparse groups of more
     /// than T pairs (T must be one of [`IDX_T`]).
     HybridIdx(usize),
+    /// M3: the T hybrid with packed (gap + value bit-packed) sparse groups, at most T pairs.
+    HybridPackedT(usize),
     /// H3: Partitioned Elias-Fano positions + byte values.
     PartitionedEf,
     /// H3: OptPFD on gaps and values, 128-posting chunks.
@@ -239,6 +242,7 @@ impl LabEntry {
         v.extend(LabEntry::h5());
         v.extend(LabEntry::i2());
         v.extend(SWEEP_T.iter().map(|&t| LabEntry::HybridT(t)));
+        v.extend([16, 24, 32, 48].map(LabEntry::HybridPackedT));
         v
     }
 
@@ -266,6 +270,7 @@ impl LabEntry {
             LabEntry::HybridIdx(16) => v.visit(&hybrid::HybridCompact::<true, 16>),
             LabEntry::HybridIdx(32) => v.visit(&hybrid::HybridCompact::<true, 32>),
             LabEntry::HybridIdx(t) => panic!("HybridIdx({t}): T must be one of {IDX_T:?}"),
+            LabEntry::HybridPackedT(t) => v.visit(&packed_pairs::HybridPacked { sparse_max: t }),
             LabEntry::PartitionedEf => v.visit(&pef::PartitionedEf),
             LabEntry::OptPfd => v.visit(&posting::Chunked(optpfd::OptPfdChunk)),
             LabEntry::Simple16 => v.visit(&posting::Chunked(simple::SimpleChunk(
