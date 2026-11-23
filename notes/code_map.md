@@ -544,3 +544,15 @@ Caveats: random windows, no group caching between calls (Parker's `Decompressor`
   replay's per-read gap (T32 ≈ SimdBp256 ±3%) matched the measured end-to-end gap here, because the T loop has the
   same shape as SIMDBP's. The Idx8 cursor's ~8× under-prediction came from loop overhead that the replay does not
   model.
+
+## (h) Overnight research loop (2026-11-22): end-to-end decisions moved to hp-lab
+- Lab benches (random windows, K replay) are no longer used to accept or reject a format: random windows ranked
+  formats wrongly, and the replay under-predicted real cost up to ~8×. Every candidate is now decided by
+  hp-lab's load-once **paired benchmark** (`hp-lab` branch `loop-harness`: `bin/paired_bench.rs`, `src/lab/`):
+  Parker's SIMDBP path vs the candidate in one process, ABBA batches of 200 queries, exact ranking comparison.
+  Procedure and rules: `~/lsp-work/loop/HARNESS.md`, `LOOP.md`; results `~/lsp-work/results/loop/`.
+- Codecs from this crate used end to end: `PartitionedEf` (hp-lab `--cold-pef-frac`), `lab::packed_pairs`
+  (`--thr-packed`). Both remain path dependencies of hp-lab; a variant that needs a new codec adds it here with
+  its own tests, then wires it in hp-lab behind a flag.
+- Harness noise floor (A/A, 51 batch pairs): config A IQR 0.61 pp, config B 0.20 pp; T32 reproduced at
+  4,064,344,270 B, A −0.44 % / B +0.72 % (research_log entry 0).
