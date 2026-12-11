@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+#[path = "bs1/sparse_directory.rs"]
+mod sparse_directory;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Posting = (u32, u8);
 const SB: [usize; 3] = [32, 64, 128];
@@ -451,10 +454,15 @@ fn check_space(destination: &Path, out: &mut impl Write) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let [ciff, output] = args.as_slice() else {
-        return Err(
-            invalid("usage: bs1 INPUT.ciff OUTPUT.tsv (output must not already exist)").into(),
-        );
+    let (directory_study, paths) = match args.as_slice() {
+        [flag, rest @ ..] if flag == "--sparse-directory" => (true, rest),
+        paths => (false, paths),
+    };
+    let [ciff, output] = paths else {
+        return Err(invalid(
+            "usage: bs1 [--sparse-directory] INPUT.ciff OUTPUT.tsv (output must not already exist)",
+        )
+        .into());
     };
     let path = PathBuf::from(output);
     let parent = path
@@ -472,15 +480,22 @@ fn main() -> Result<()> {
         out,
         "# terms\t{terms}\tdocs\t{docs}\theader_occurrences\t{header_occurrences}"
     )?;
-    writeln!(out, "# term: id, CIFF df, nonzero df, name")?;
-    writeln!(
-        out,
-        "# size: id, level (0=document), raw, SIMD256, T32+fdir, T56+fdir, pairs, PEF, independent split"
-    )?;
-    writeln!(
-        out,
-        "# variant: id, sb_size, occupied, slots, positions, residual_block, residual_super, zero_residuals, high_super_variant_block, high_super_variant_super, high_exceptions"
-    )?;
+    if directory_study {
+        writeln!(
+            out,
+            "# term, level (0=document), groups, occupied, fdir_offsets, fdir_headers, bitmap_rank, compact_offsets, compact_headers, ef_rank, payload, tail"
+        )?;
+    } else {
+        writeln!(out, "# term: id, CIFF df, nonzero df, name")?;
+        writeln!(
+            out,
+            "# size: id, level (0=document), raw, SIMD256, T32+fdir, T56+fdir, pairs, PEF, independent split"
+        )?;
+        writeln!(
+            out,
+            "# variant: id, sb_size, occupied, slots, positions, residual_block, residual_super, zero_residuals, high_super_variant_block, high_super_variant_super, high_exceptions"
+        )?;
+    }
     let mut stats: [Stats; 3] = std::array::from_fn(|_| Stats::default());
     let mut hist = [0u64; 256];
     let (mut verified, mut total) = (0, 0u64);
@@ -497,48 +512,66 @@ fn main() -> Result<()> {
         let verify = id < 8 || id % 521 == 0 || id + 1 == terms;
         verified += usize::from(verify);
         total += df as u64;
-        hist[0] += (df - postings.len()) as u64;
-        for &(_, value) in &postings {
-            hist[usize::from(value)] += 1;
-        }
-        writeln!(out, "term\t{id}\t{df}\t{}\t{name:?}", postings.len())?;
-        let sizes = Sizes::measure(docs, &postings, verify);
-        sizes.record(&mut out, id, 0)?;
-        for (size, stats) in SB.into_iter().zip(&mut stats) {
-            superblocks(
-                &postings,
-                size,
-                docs,
-                sizes.pef - postings.len(),
-                stats,
-                verify,
-                &mut out,
-                id,
-            )?;
+        if directory_study {
+            sparse_directory::record(&mut out, id, 0, docs, &postings, verify)?;
+            for size in SB {
+                let maxima: Vec<_> = postings
+                    .chunk_by(|a, b| a.0 as usize / size == b.0 as usize / size)
+                    .map(|group| {
+                        (
+                            group[0].0 / size as u32,
+                            group.iter().map(|p| p.1).max().unwrap(),
+                        )
+                    })
+                    .collect();
+                sparse_directory::record(&mut out, id, size, docs.div_ceil(size), &maxima, verify)?;
+            }
+        } else {
+            hist[0] += (df - postings.len()) as u64;
+            for &(_, value) in &postings {
+                hist[usize::from(value)] += 1;
+            }
+            writeln!(out, "term\t{id}\t{df}\t{}\t{name:?}", postings.len())?;
+            let sizes = Sizes::measure(docs, &postings, verify);
+            sizes.record(&mut out, id, 0)?;
+            for (size, stats) in SB.into_iter().zip(&mut stats) {
+                superblocks(
+                    &postings,
+                    size,
+                    docs,
+                    sizes.pef - postings.len(),
+                    stats,
+                    verify,
+                    &mut out,
+                    id,
+                )?;
+            }
         }
         if id % 1024 == 0 {
             eprintln!("BS1 processed {}/{} terms", id + 1, terms);
         }
     }
     check_space(parent, &mut out)?;
-    for (value, count) in hist.into_iter().enumerate() {
-        writeln!(out, "value\t{value}\t{count}")?;
-    }
-    for (size, stats) in SB.into_iter().zip(stats) {
-        let occupied = stats.occupancy.iter().sum::<u64>();
-        let empty = (terms * docs.div_ceil(size)) as u64 - occupied;
-        writeln!(out, "occupancy\t{size}\t0\t{empty}")?;
-        for (count, frequency) in stats.occupancy.into_iter().enumerate().skip(1).take(size) {
-            writeln!(out, "occupancy\t{size}\t{count}\t{frequency}")?;
+    if !directory_study {
+        for (value, count) in hist.into_iter().enumerate() {
+            writeln!(out, "value\t{value}\t{count}")?;
         }
-        for (bin, count) in stats.ratio_bins.into_iter().enumerate() {
-            writeln!(out, "ratio_bin\t{size}\t{bin}\t{count}")?;
+        for (size, stats) in SB.into_iter().zip(stats) {
+            let occupied = stats.occupancy.iter().sum::<u64>();
+            let empty = (terms * docs.div_ceil(size)) as u64 - occupied;
+            writeln!(out, "occupancy\t{size}\t0\t{empty}")?;
+            for (count, frequency) in stats.occupancy.into_iter().enumerate().skip(1).take(size) {
+                writeln!(out, "occupancy\t{size}\t{count}\t{frequency}")?;
+            }
+            for (bin, count) in stats.ratio_bins.into_iter().enumerate() {
+                writeln!(out, "ratio_bin\t{size}\t{bin}\t{count}")?;
+            }
+            writeln!(
+                out,
+                "ratio_mean_occupied\t{size}\t{}",
+                stats.ratio_sum / occupied.max(1) as f64
+            )?;
         }
-        writeln!(
-            out,
-            "ratio_mean_occupied\t{size}\t{}",
-            stats.ratio_sum / occupied.max(1) as f64
-        )?;
     }
     writeln!(out, "complete\t{total}\t{verified}")?;
     out.flush()?;
