@@ -107,6 +107,23 @@ impl PefRow {
 pub struct PartitionedEf;
 
 impl PartitionedEf {
+    /// Compact position bytes for sorted, unique positions, including row metadata.
+    pub fn position_bytes(pos: &[u32]) -> usize {
+        if pos.is_empty() {
+            return 4;
+        }
+        let cuts = Self::partition(pos);
+        let bits: usize = cuts
+            .windows(2)
+            .map(|cut| {
+                let (a, b) = (cut[0], cut[1]);
+                let base = if a == 0 { 0 } else { pos[a - 1] as usize + 1 };
+                choose(b - a, pos[b - 1] as usize - base + 1).1
+            })
+            .sum();
+        4 + META_BYTES * (cuts.len() - 1) + bits.div_ceil(8)
+    }
+
     /// Optimal cut points (element indices, starting with 0 and ending with m).
     fn partition(pos: &[u32]) -> Vec<usize> {
         let m = pos.len();
@@ -259,17 +276,14 @@ impl PartitionedEf {
     }
 }
 
-impl LabCodec for PartitionedEf {
-    type Row = PefRow;
-
-    fn name(&self) -> String {
-        "PartitionedEF".into()
-    }
-
-    fn encode(&self, values: &[u8]) -> PefRow {
-        let (pos, vals) = postings(values);
+impl PartitionedEf {
+    /// Encodes sorted, unique, in-range positions with one value per position.
+    pub fn encode_postings(n: usize, pos: &[u32], vals: Vec<u8>) -> PefRow {
+        assert_eq!(pos.len(), vals.len());
+        assert!(pos.windows(2).all(|p| p[0] < p[1]));
+        assert!(pos.last().is_none_or(|&p| (p as usize) < n));
         let mut row = PefRow {
-            n: values.len(),
+            n,
             upper: Vec::new(),
             rank: vec![0],
             off: Vec::new(),
@@ -280,7 +294,7 @@ impl LabCodec for PartitionedEf {
         };
         let mut w = BitWriter::default();
         if !pos.is_empty() {
-            let cuts = Self::partition(&pos);
+            let cuts = Self::partition(pos);
             for c in cuts.windows(2) {
                 let (a, b) = (c[0], c[1]);
                 let base = if a == 0 { 0 } else { pos[a - 1] as usize + 1 };
@@ -334,6 +348,30 @@ impl LabCodec for PartitionedEf {
         w.words.extend_from_slice(&[0, 0]); // read padding
         row.bits = w.words;
         row
+    }
+
+    /// Visits the stored positions and values without allocating a dense row.
+    pub fn visit_postings(row: &PefRow, mut emit: impl FnMut(u32, u8)) {
+        for k in 0..row.upper.len() {
+            let base = Self::base(row, k);
+            let len = row.upper[k] as usize - base + 1;
+            Self::scan(row, k, 0, len, |x, i| {
+                emit((base + x) as u32, row.values[i])
+            });
+        }
+    }
+}
+
+impl LabCodec for PartitionedEf {
+    type Row = PefRow;
+
+    fn name(&self) -> String {
+        "PartitionedEF".into()
+    }
+
+    fn encode(&self, values: &[u8]) -> PefRow {
+        let (pos, vals) = postings(values);
+        Self::encode_postings(values.len(), &pos, vals)
     }
 
     fn len(&self, row: &PefRow) -> usize {
