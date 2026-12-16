@@ -18,8 +18,8 @@ width of its largest value.
 | family | plain description | best measured result | wins where | loses where, why | idea from | status |
 |---|---|---|---|---|---|---|
 | SIMDBP | Parker's format: bit-pack every 256-value group at its max width | 128/8: 12.215 GB. 64/1: 37.488 GB (BS1_1, model) | Fast in his search | At block size 1 most groups hold a few nonzeros among 256 slots, so it stores mostly zeros | Parker | baseline |
-| Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood |
-| Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | understood (size), untested in search |
+| Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood at 128/8; 64/1 number provisional (model) |
+| Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | provisional (size model only), untested in search |
 | Partitioned Elias-Fano (PEF) | Positions in Elias-Fano partitions, one byte per value | 128/8: 1.612 GB (H3, slow in lab: 90 ns/window). 64/1: 3.152 GB (BS1_1 model) | Sparse rows, any geometry | Values stay 8 bits; lab window decode ~8x slower than SIMDBP+window | paper (Ottaviano & Venturini 2014) | reference format `pef` in the bench |
 | Other posting codecs | OptPFD, Simple16, Simple8b, VarintG8IU, Elias-Fano | 128/8: OptPFD 1.587 GB, Simple16 1.675, EF 1.919, G8IU 2.396 (H3) | Size | 400-600 ns/window in the lab | Parker's list | measured at 128/8 only |
 | Residuals vs superblock max | Store superblock max minus value, packed per superblock | 64/1: 3.141 GB (BS1_1 model), saves 10 MB vs PEF | Superblocks whose values are close to their max | Most occupied superblocks hold 1-4 postings, so the width byte per superblock eats the gain | Parker | needs a real format |
@@ -32,6 +32,8 @@ width of its largest value.
 | LACONIC second model | 4-bit query quantization model | none | | needs another dataset | Parker | morning question |
 
 ## Current best per geometry (offline size, lossless)
+
+All block-size-1 rows are provisional (size models, not frozen-bench bytes; step back 2026-12-15).
 
 | geometry | best layout | total bytes | vs SIMDBP | source | measured by frozen bench? |
 |---|---|---:|---:|---|---|
@@ -54,6 +56,33 @@ rows are not in results.tsv yet.
 5. Values: bit-pack values per partition at the partition's max width instead of one byte each.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
+8. MORNING QUESTION (step back 2026-12-15): `parker_emails.md` is still the empty template, so every "Parker said"
+   in program.md and this notebook rests on summaries. Please paste his emails verbatim. Default until then: treat
+   the program.md summary as correct, and mark claims attributed to Parker as "from summary".
+9. MORNING QUESTION (step back 2026-12-15): should program.md say that the first night runs one fair frozen-bench
+   test per untested family before any refinement? Default: yes, I apply that order (see "Next tasks" below).
+
+## Step back 2026-12-15 (budget nearly used up: dry run complete)
+
+- Learned since last step back: nothing new about compression. The only task (20261215-04) was an orchestrator
+  test; its benchmark was stopped at the 3-minute limit by design, so it wrote no row. results.tsv has zero
+  measured rows, so every block-size-1 number in this notebook (2.884 GB high nibble, 3.152 GB PEF vs 37.488 GB
+  SIMDBP at 64/1) is still a BS1_1/BS1_2 size model, round-tripped on 63 sampled terms, not a frozen-bench result.
+- Drift: not yet, since nothing ran. But no family has a frozen-bench test. Untested anywhere at block size 1:
+  per-list codec choice (5), alternating dense/sparse blocks (6), position sharing between levels (7), LACONIC (8),
+  OptPFD/Simple16/G8IU (measured only at 128/8). Residuals and high nibble exist only as models.
+- Biggest unknown: whether the model sizes hold as real stored bytes (headers, partition directories, correction
+  streams). The 2.9-3.2 GB range vs Parker's 5.5-6 GB estimate is the whole story so far, and it is unverified.
+  We are not yet working on it; the next task should be.
+- Parker on the last three results: he would see none, and ask "what is the real size of PEF and your nibble
+  split at 64/1, and how much of it is positions vs values?" He would also ask how fast any of it is to read,
+  which we cannot answer until the access simulator exists.
+- Program change: yes, small (morning question 9 above). No change to goal or families.
+- Downgraded to provisional: all BS1 rows in "Current best" and the "understood" status of the 64/1 hybrid and
+  compact-directory entries (models, never re-checked or challenged by a reviewer).
+- Next tasks: (1) run reference `pef` at 64/1 in the frozen bench (answers the biggest unknown, minutes of
+  compute, prediction 3.152 GB within 0.5 %); (2) superblock high nibble as a real format at 64/1 (current
+  smallest model); (3) OptPFD positions at 64/1 (first fair test of family 1 beyond PEF).
 
 ## Backburner
 
