@@ -41,7 +41,8 @@ width of its largest value.
 | 128/1 | superblock high nibble | 2,858,876,625 | 0.078 x | BS1_1 size model | no |
 
 Bench reference formats (on explore/bs1): `pairs` (plain 5-byte pairs, sanity only) and `pef`. Their full-data
-rows are not in results.tsv yet.
+rows are not in results.tsv yet. The only row so far is the dry-run smoke4 `pairs` row (20261215-02, 4 terms), not
+research data. It does not belong in this table.
 
 ## Open questions (ranked)
 
@@ -64,3 +65,5 @@ rows are not in results.tsv yet.
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
 - 2026-12-15 (dry run): task 20261215-02 is a comment-only edit to `pairs` at 64/1, to test the orchestrator.
   Rejected for this cycle: `pef` at 32/64/128 (open question 1) and superblock high nibble; both wait for a real night.
+- 2026-12-15 (dry run): 20261215-02 KEEP. Pipeline works end to end (gate, bench, results row, report). No research finding.
+  smoke4 `pairs` 64/1 = 792 B = block level (4 counts x 4 B + 141 pairs x 5 B = 721) + superblock level (16 + 11 x 5 = 71): byte accounting matches the layout.

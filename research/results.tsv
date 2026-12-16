@@ -1,1 +1,2 @@
 date	task_id	branch	commit	method	geometry	dataset	total_bytes	bits_per_posting	roundtrip_all_terms	decode_proxy_ns	notes
+2026-12-15 19:58	20261215-02	dryrun/20261215-02	f4da5d0	pairs	64/1	smoke4	792	44.9362	yes	NA	blocks=721;superblocks=71;terms=4;postings=141;wall_s=0.0;bench=bs1_bench;excl_term_dictionary
