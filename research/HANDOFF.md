@@ -105,7 +105,7 @@ The job finished with exit code 0 in 3 min 0 s. The benchmark itself took
 block data stayed at 2520359237 bytes across all three runs. No open issues.
 
 ## Decision
-id: 20261215-08
+id: 20261215-09
 decision: KEEP
-reason: gate PASS, job rc 0, all three rows round-trip yes; dense SIMDBP equals the BS1_1 model to the byte (39.190/37.488/36.440 GB)
+reason: gate PASS, job rc 0, all three rows round-trip yes; new smallest at every geometry (2.875-3.205 GB, -4.2 % vs pef, v = 7.36 bits), no offset directory counted
 claim: provisional

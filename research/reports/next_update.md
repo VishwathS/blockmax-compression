@@ -36,6 +36,22 @@ superblock max, so the high bits differ for 61 % of docs at 32, 70 % at 64 and 7
 low bits of the superblock maxes. I still need to check whether plain bit-packing of the values (no superblock
 prediction) would get the same gain.
 
+Then I checked that. Plain bit-packing: cut each term's values into runs of 32, store each run at the width of
+its largest value (same rule as SIMDBP groups, but over postings, not docs), with a 4-bit width per run. Both
+levels, same Elias-Fano positions:
+
+| superblock size | plain packing | vs Elias-Fano | vs high bits at superblock |
+|---|---:|---:|---:|
+| 32 docs | 3.20 GB | -140 MB (-4.2 %) | -34 MB |
+| 64 docs | 3.02 GB | -132 MB (-4.2 %) | -94 MB |
+| 128 docs | 2.88 GB | -127 MB (-4.2 %) | -146 MB |
+
+So plain packing beats the superblock trick on its own everywhere. That doesn't mean the trick is useless; the two
+could be combined, and I haven't tried that yet. But packing only gets values from 8 to about 7.4 bits, because one
+big value in a run of 32 sets the width for all of them. Next I want to try packing with exceptions (big values
+stored separately), which should do better. Sizes only again, and there's no directory to jump into the middle
+of a list yet, which a real search would need.
+
 I also put SIMDBP through the same benchmark, laid out the way your builder does it: one row per term per level,
 one value per doc, 256-value groups. It came out exactly equal to my earlier estimate:
 
