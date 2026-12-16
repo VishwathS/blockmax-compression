@@ -401,3 +401,10 @@ whichever (1) and (2) leave more uncertain.
      baseline at all three S (results.tsv 14-19); catalogue now says block values need the superblock stream; the term
      dictionary and stream offsets are excluded for every format alike.
   7. answered: catalogue credits Parker and frame of reference (Goldstein et al. 1998); patched coding cited.
+- 2026-12-16 00:45 task 20261216-02: `t56_bitmap` (Parker's T56 hybrid groups, bitmap directory over occupied groups
+  only, BS1_2 rules; family 4), all three geometries; follows step back 2026-12-16 next task (1) as written (20261216-01
+  gives no reason to deviate). Prediction: equal to the BS1_2 model to the byte, 4.810 / 4.529 / 4.305 GB, about
+  +1.7 GB over the smallest PEF-stack row at 64/1: the size price of an O(1)-locate layout. Rejected for now: a new
+  block-level position coder (dense/sparse or bitmap chunks, families 6 and 1; step back item 2, next), per-term
+  choice (family 5, item 3), the EF directory variant (BS1_2 shows it within 5 MB of the bitmap) and a counted
+  access aid for the sbd stack (breadth rule: that stack already had three refinements).
