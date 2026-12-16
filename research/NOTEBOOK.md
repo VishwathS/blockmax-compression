@@ -324,3 +324,8 @@ whichever (1) and (2) leave more uncertain.
      the claim stays provisional ("size upper bound for position sharing, no rank aid counted") until a review in a
      later session. Self-check in its place: byte-exact prediction, code reads only the two stored vectors (above).
   Note: the devil's advocate hit the usage limit at about 23:00 (resets 00:10); later turns may fail the same way.
+- 2026-12-16 00:31 task 20261216-01: `pef_vpack32_sbd_res` (block values stored as superblock max minus value, same
+  32-value max-width packing; family 2, Parker's residual idea, first real-bytes test), all three geometries; follows
+  step back next task (3). Prediction v = 6.6 / 6.9 / 7.2 bits (range 5.8-7.7) vs 7.36, gain largest at 32/1.
+  Rejected for now: hybrid T56 + compact directory (family 4; model 4.524 GB, little new information about the
+  goal, still owed one fair test), exceptions/patched value packing (open question 5b, next if residuals lose).
