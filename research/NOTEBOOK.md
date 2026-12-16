@@ -192,6 +192,39 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    program.md allow a format to write its own counters file, which the bench would not check (it stays frozen)?
    Default applied: keep estimating by subtraction, label every split "estimated", and quote only blocks= and
    superblocks= as measured.
+18. MORNING QUESTION (step back 2026-12-16): program.md's breadth rule ("no family gets a third refinement round
+   before every family has one fair test") is read per family, so one stack (lab PEF -> vpack -> sbd -> res -> BIC ->
+   pfor -> dir -> pfor res) has had eight rounds while the listed codecs OptPFD, Simple16/8b and VarintG8IU have no
+   frozen-bench row at block size 1. Proposed change: count refinements per stack, and freeze the BIC/PFOR stack until
+   (a) one fast block codec for positions, (b) an order-0 entropy coder for values (a lower-bound reference) and
+   (c) a measured T56 + fused directory row exist. Default applied until you answer: no further refinement of the
+   BIC/PFOR stack tonight; the next tasks come from (a)-(c).
+
+## Step back 2026-12-16 (after 12 completed tasks)
+
+Learned: three tasks on one stack took the bare 64/1 best from 2.662 GB (bic_vpack32_sbd) to 2.533 GB (bic_pfor32_sbd_res),
+0.0710 x -> 0.0676 x dense SIMDBP (measured): patched value chunks -47 MB, then patched residuals a further -82 MB
+(super-additive, mechanism a hypothesis). A full counted directory costs +193 MB at 64/1 (1 bit per posting, measured on
+bic_pfor32_sbd), so the best WITH a read aid is about 2.727 GB = 0.0727 x (estimated); the smallest measured with-aid row
+is 2.808 GB (0.0749 x). Values are still about 1.25 of 2.53 GB (6.67 bits, estimated), positions 0.95 GB (5.04 bits).
+Drift: yes, clearly. Tasks 05-07 are the 6th-8th refinement of one stack. Untested at block size 1 as real formats:
+family 1's OptPFD / Simple16 / Simple8b / VarintG8IU / plain EF (and optimally partitioned PEF), any entropy coder for
+values, family 3 as separate high/low lists (model only), family 4's T56 + fused directory (model only, 6.939 GB),
+family 6 (preprint not in repo, question 12), family 8 (LACONIC, needs data).
+Biggest unknown for bytes: how far values sit above their entropy; no lower bound exists, so we cannot tell whether
+the 82 MB came from a good idea or from a weak baseline. Biggest unknown overall, unchanged and unworked: read cost.
+The best now chains directory search, a recursive BIC decode, a derived superblock rank, the superblock max and a
+patch loop for one value. It needs the supervised simulator (question 7).
+Parker would say: you went deep on one stack, not broad; BIC is the slowest common codec, and a residual read needs the
+superblock max first (fine in his search, which reads it first anyway, but unmeasured). He would ask how close a fast
+codec (OptPFD, as in PISA) gets, how this compares with a PISA index of the same CIFF, and whether we read his preprint.
+program.md: yes, MORNING QUESTION 18 (count refinements per stack and freeze the BIC/PFOR stack); 11 and 14 stand.
+Downgraded: 20261216-06's "price of cheap locate is at most +193 MB" now reads "price of bounded-touch reads"
+(cheapness unmeasured), and the with-aid estimate for bic_pfor32_sbd_res stays "estimated", not a current best.
+Next tasks: (1) block positions in 128-posting OptPFD d-gap blocks (PISA's block_optpfor) with the bic_pfor32_sbd_res
+values, to price BIC's size edge against a fast codec (family 1); (2) values in a per-term static canonical Huffman
+code, an order-0 entropy reference for every value coder so far; (3) a measured T56 + fused directory row at 32/64/128/1,
+the layout Parker's own 128/8 numbers use (family 4, replaces a model number in program.md).
 
 ## Step back 2026-12-16 (after 9 completed tasks)
 
@@ -691,8 +724,8 @@ whichever (1) and (2) leave more uncertain.
   every S, delta 187,852,224 B = 16 x 11,740,764 (E inside 11,726,177-11,754,815); superblock deltas +7,282,372 /
   +5,494,292 / +4,037,100 B (ranges 6.5-7.4 / 4.8-5.6 / 3.4-4.2 MB); totals +7.17 / +7.39 / +7.59 % vs bare.
   Mechanism: pure arithmetic, 16 B per 128 postings = 1.00 bit per posting, plus 4 B per 256 superblock maxima and
-  4 B per term. Meaning: a full bounded-read directory costs about 193 MB at 64/1, so the "price of cheap locate" is
-  at most +193 MB on this stack (not +1.7 GB as t56_bitmap suggested), and the with-aid best (0.0749 x dense SIMDBP at
+  4 B per term. Meaning: a full bounded-read directory costs about 193 MB at 64/1, so the "price of bounded-touch reads" (provisional,
+  step back 2026-12-16 after 12 tasks: cheapness unmeasured, not "cheap locate") is at most +193 MB on this stack (not +1.7 GB as t56_bitmap suggested), and the with-aid best (0.0749 x dense SIMDBP at
   64/1) is 1.72 GB below t56_bitmap. It gives back almost exactly the gain of the last three tasks at 64/1.
   Eight questions: (1) size only; adds no decode work to sequential reads, read cost of random reads unmeasured.
   (2) vs dense SIMDBP 0.0744 / 0.0749 / 0.0746 x (measured); vs current best bare bic_pfor32_sbd +195.1 / +193.3 /
