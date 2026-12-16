@@ -86,26 +86,24 @@ if one can be built cheaply, otherwise test the tie rule on a hand-made helper; 
 panics in decode.
 
 ## Report
-id: 20261216-03
-branch: exp/20261216-03
-commit: 8b5487d
-format: bic_vpack32_sbd
+id: 20261216-04
+branch: exp/20261216-04
+commit: 8c37446
+format: per_term_min
 
-The format encodes positions in skippable blocks of up to 128 postings using binary interpolative coding.
-The decoder infers which superblocks are occupied from those positions.
-Posting values and occupied superblock maxima are each packed in groups of up to 32.
+For each term, the encoder tries eight formats and keeps the one with the smallest combined block and superblock size. It stores both streams and prefixes the block stream with one byte identifying the format. The first candidate wins ties.
 
-The orchestrator's `nice -n 10 cargo test --release --offline` gate passed with 224 tests passed, 0 failed and 1 ignored.
-The job finished in 3 min 0 s with exit code 0. The benchmark itself took 153.2 s on bp_spladev3.
+The release test gate (`nice -n 10 cargo test --release --offline`) passed. All four format tests passed, covering minimum size and round trips, ties, missing tags, and unknown tags.
+
+The job finished with exit code 0 after 12 min 0 s. The benchmark measured 677.2 s for 28,638 terms on bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 2768786378 | 14.7575 | yes |
-| 64/1 | 2661775227 | 14.1871 | yes |
-| 128/1 | 2573644177 | 13.7174 | yes |
+| 32/1 | 2768291900 | 14.7549 | yes |
+| 64/1 | 2661626342 | 14.1863 | yes |
+| 128/1 | 2573613928 | 13.7172 | yes |
 
-128/1 was smallest. All savings came from superblock storage because block storage stayed at 2326112422 bytes across all three geometries.
-No benchmark failures or unfinished runs.
+From 32/1 to 128/1, block storage grew by 464,229 bytes while superblock storage shrank by 195,142,201 bytes. All geometries completed with zero round-trip failures. No work remains for this run.
 
 ## Decision
 id: 20261216-03
