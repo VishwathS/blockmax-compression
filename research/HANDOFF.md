@@ -97,31 +97,26 @@ bit (and only that) changes the decoded postings (shows decoding reads the direc
 same tests on `superblock_maxima`.
 
 ## Report
-id: 20261216-01
-branch: exp/20261216-01
-commit: ce14faa
-format: pef_vpack32_sbd_res
+id: 20261216-02
+branch: exp/20261216-02
+commit: b0bd031
+format: t56_bitmap
 
-Partitioned Elias–Fano stores posting positions, which identify occupied superblocks.
-The format stores each occupied superblock’s maximum impact and how far each
-posting’s impact falls below that maximum. It packs both streams in groups
-of 32. An all-zero group of differences needs only its width marker.
+The format stores postings and superblock maxima separately in groups of 256 positions.
+A bitmap marks nonempty groups. Sampled counts and offsets locate each group's data.
+A group uses up to 56 position/value pairs when that saves space. Otherwise it uses SIMDBP to pack all 256 values.
 
-The release test gate (nice -n 10 cargo test --release --offline) passed with
-zero failures and one ignored test. All four format tests passed, covering
-chunk boundaries, zero widths, decoding with stored maxima, and random terms.
-
-The job finished in 4 min 0 s with exit code 0. The benchmark measured
-181.9 s across 1,500,950,638 postings in bp_spladev3.
+The `cargo test --release --offline` gate passed with zero failures.
+The job finished in 2 min 0 s with exit code 0. The benchmark took 95.7 s on bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 2894962067 | 15.4300 | yes |
-| 64/1 | 2814155674 | 14.9993 | yes |
-| 128/1 | 2749070905 | 14.6524 | yes |
+| 32/1 | 4809821309 | 25.6361 | yes |
+| 64/1 | 4528985455 | 24.1393 | yes |
+| 128/1 | 4304809601 | 22.9444 | yes |
 
-128/1 was smallest. From 32/1 to 128/1, block storage grew by about 49 MB,
-but superblock storage fell by about 195 MB. All three runs completed.
+128/1 was smallest. All savings came from superblock storage. Block storage stayed at 3775299860 bytes across all three runs.
+No unexpected failures or unfinished work.
 
 ## Decision
 id: 20261216-01
