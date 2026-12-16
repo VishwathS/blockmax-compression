@@ -24,11 +24,23 @@ DRY RUN: tests the orchestrator only, no research content.
 Format name to register: pairs (already registered; no new registration needed).
 
 ## Report
-id: none
+id: 20261215-01
+branch: dryrun/20261215-01
+commit: 222b7c0
+format: pairs
 
-(no report yet)
+The format stores postings and superblock maxima in separate lists. Each list starts with a 4-byte count, followed by a 4-byte position and a 1-byte value for each nonzero entry.
+
+The orchestrator's `cargo test --release --offline` gate passed.
+The benchmark job finished in 10 seconds with exit code 0.
+
+| Geometry | Total bytes | Bits per posting | Round trip |
+| --- | ---: | ---: | --- |
+| 64/1 | 792 | 44.9362 | Yes (0 failures) |
+
+This dry run covered only smoke4 (4 terms, 520 documents, 141 postings). No unexpected failures or unfinished steps.
 
 ## Decision
-id: none
-decision: none
-reason: none
+id: 20261215-01
+decision: KEEP
+reason: gate pass, job rc 0, round trip yes; 792 B on smoke4 equals the pairs formula (4x4+141x5 + 4x4+11x5); comment-only change

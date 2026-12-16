@@ -41,7 +41,8 @@ width of its largest value.
 | 128/1 | superblock high nibble | 2,858,876,625 | 0.078 x | BS1_1 size model | no |
 
 Bench reference formats (on explore/bs1): `pairs` (plain 5-byte pairs, sanity only) and `pef`. Their full-data
-rows are not in results.tsv yet.
+rows are not in results.tsv yet. Only a smoke4 row exists (`pairs`, 792 B, 20261215-01, dry run): it checks the
+byte accounting against the format's formula and says nothing about size on real data.
 
 ## Open questions (ranked)
 
@@ -64,3 +65,5 @@ rows are not in results.tsv yet.
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
 - 2026-12-15 (dry run): task 20261215-01 is a comment-only edit to `pairs` to test the orchestrator end to end.
   Rejected: any real format (residuals, high/low bit split), because the dry run must not depend on research code.
+- 2026-12-15 (dry run): 20261215-01 KEEP. Orchestrator path works end to end (gate pass, job 10 s, rc 0). On smoke4
+  `pairs` = 792 B, exactly the formula: blocks 4x4 + 141x5 = 721, superblocks 4x4 + 11x5 = 71. Not research data.
