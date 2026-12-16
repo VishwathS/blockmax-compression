@@ -104,30 +104,27 @@ and `superblock_max_at` for every superblock index. Corruption tests: change one
 `sb_rank`, one superblock chunk offset, and the stored m; each must make the matching decoder return a wrong result.
 
 ## Report
-id: 20261216-05
-branch: exp/20261216-05
-commit: 8764a1b
-format: bic_pfor32_sbd
+id: 20261216-06
+branch: exp/20261216-06
+commit: 073bf88
+format: bic_pfor32_sbd_dir
 
-The format uses binary interpolative coding for positions in groups of 128.
-Those positions identify occupied superblocks. Each chunk of 32 block values
-stores the low bits together and records the positions and extra bits of
-larger values separately. Each group of 32 superblock maxima uses the bit
-width of its largest value.
+The format compresses sorted document IDs using binary interpolative coding.
+It packs scores in groups of 32 and stores extra bits separately for exceptions.
+Each frame records offsets and posting counts for direct access. Sampled offsets
+help locate the maximum scores for superblocks.
 
-The release test gate passed (`nice -n 10 cargo test --release --offline`).
-The job exited with code 0 after 3 min 0 s. The benchmark measured 162.7 s
-on bp_spladev3.
+The release gate passed `nice -n 10 cargo test --release --offline` with 234 passed, 0 failed and 1 ignored.
+The job finished in 3 min 0 s with exit code 0. The benchmark took 174.0 s.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 2721760495 | 14.5069 | yes |
-| 64/1 | 2614749344 | 13.9365 | yes |
-| 128/1 | 2526618294 | 13.4668 | yes |
+| 32/1 | 2916895091 | 15.5469 | yes |
+| 64/1 | 2808095860 | 14.9670 | yes |
+| 128/1 | 2718507618 | 14.4895 | yes |
 
-128/1 was smallest. All savings came from the superblock data.
-Block data stayed at 2279086539 bytes across all three runs.
-No round-trip failures or unfinished checks.
+128/1 was smallest. All size savings came from superblock data.
+Block data stayed at 2466938763 bytes across all three runs.
 
 ## Decision
 id: 20261216-05
