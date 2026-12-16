@@ -116,6 +116,20 @@ never wins a whole term by itself. The way to get both gains is to put residual 
 one format, which is next. This doesn't rule out choosing between really different codecs, only between my
 variants, which mostly differ in one part.
 
+Then I tried packing with exceptions on the doc-level values (PFOR / OptPFD style). Each run of 32 values picks
+the width that gives the fewest bits, and the few values that don't fit are stored separately as (position in the
+run, missing high bits). Everything else is the interpolative version above.
+
+| superblock size | with exceptions | vs plain packed values |
+|---|---:|---:|
+| 32 docs | 2.72 GB | -47 MB (-1.7 %) |
+| 64 docs | 2.61 GB | -47 MB (-1.8 %) |
+| 128 docs | 2.53 GB | -47 MB (-1.8 %) |
+
+Values go from about 7.36 to 7.11 bits, about half what I expected. Each exception costs 7-10 bits, so lowering a
+run's width only pays when it has very few big values, and most runs have several. The bigger per-run header
+(a byte instead of 4 bits) also eats about a third of the gain. Sizes only; decoding gets an extra patch step.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.

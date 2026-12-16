@@ -115,7 +115,7 @@ Block data stayed at 2279086539 bytes across all three runs.
 No round-trip failures or unfinished checks.
 
 ## Decision
-id: 20261216-04
+id: 20261216-05
 decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes, hard bound holds; negative result: only -0.49 / -0.15 / -0.03 MB vs bic_vpack32_sbd (a tie, prediction failed), bic_vpack32_sbd stays current best
+reason: gate PASS, job rc 0, all rows round-trip yes, superblocks= equal baseline, hard bound holds; block values -47.0 MB vs bic_vpack32_sbd (half the predicted 86 MB), new smallest at every geometry, size only
 claim: provisional
