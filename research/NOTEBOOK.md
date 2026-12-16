@@ -62,3 +62,5 @@ rows are not in results.tsv yet.
 ## Session log
 
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
+- 2026-12-15 (dry run): task 20261215-02 is a comment-only edit to `pairs` at 64/1, to test the orchestrator.
+  Rejected for this cycle: `pef` at 32/64/128 (open question 1) and superblock high nibble; both wait for a real night.
