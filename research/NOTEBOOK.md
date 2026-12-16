@@ -19,7 +19,7 @@ width of its largest value.
 |---|---|---|---|---|---|---|
 | SIMDBP (dense rows) | Parker's format as his builder lays it out: one dense row per term per level (one value per document, one per superblock), cut into 256-value groups, each bit-packed at its max width, empty groups cost only 4 header bits | 128/8: 12.215 GB. **Frozen bench (20261215-08): 32/1 39.190 GB, 64/1 37.488 GB, 128/1 36.440 GB**, equal to the BS1_1 model to the byte; document level 35.034 GB at every S | Fast in his search (O(1) locate: one header read, one group unpack) | At block size 1 only ~18 % of groups are occupied and each occupied group with 1-8 postings pays 32 B per bit of width, so it stores mostly zeros | Parker | reference format `simdbp`, KEEP; claim **provisional** (Challenges 20261215-08); a "naive" baseline, not Parker's ~5.5-6 GB layout |
 | Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood at 128/8; 64/1 number is a BS1_1 model, **provisional** (step back 2026-12-15) |
-| Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | size from BS1_2 model only, **provisional** (step back 2026-12-15); untested in search |
+| Hybrid + compact directory (`t56_bitmap`) | Each level of a term is cut into groups of 256 slots. Empty groups store nothing. An occupied group is stored as (position, value) byte pairs if it has at most 56 nonzeros and the pairs are smaller than packing, otherwise bit-packed with SIMDBP at its max width. A bitmap (one bit per group) with a rank count every 8 words, plus a 16-bit offset and a 1-byte kind per occupied group, finds any group without decoding others | **Frozen bench (20261216-02): 32/1 4.810 GB, 64/1 4.529 GB, 128/1 4.305 GB**, equal to the BS1_2 model to the byte; block level 3.775 GB at every S; vs dense SIMDBP 0.123 / 0.121 / 0.118 x; vs pef +1,465 / +1,377 / +1,302 MB; vs pef_vpack32_sbd_res +1,915 / +1,715 / +1,556 MB. EF directory variant 4.524 GB at 64/1 (BS1_2 model only) | Bounded number of lookups per read (bitmap word, rank count, popcounts, base, offset, kind, payload), no decoding of earlier postings; read cost unmeasured | At block size 1 an occupied document group holds 8.3 postings on average, so pairs cost 16 bits per posting (payload 16.4 bits, model split) vs 13.2 for PEF positions plus packed values, and the directory plus kinds add about 3.7 bits (model split). The superblock level stores its own bitmap and offsets although they follow from the block level (754 MB at 64/1) | Parker's T56 hybrid + Roaring-style chunked containers (Chambi, Lemire, Kaser & Godin 2016) + sampled rank directory (Jacobson 1989; Vigna 2008); combination applied at block size 1 by us | KEEP; size measured; claim **provisional** (Challenges 20261216-02); bp_spladev3 BP order only |
 | Partitioned Elias-Fano (PEF), lab variant (simplified: cuts every 32 elements, partitions up to 1024, plain 13-byte partition headers) | Document positions in Elias-Fano partitions, one byte per value; superblock level stored as a second, independent PEF list | **Frozen bench (20261215-06): 32/1 3.345 GB, 64/1 3.152 GB, 128/1 3.002 GB**; block level 2.640 GB at every geometry (1.501 GB values + 1.139 GB positions and partition headers = 6.07 bits per posting for positions). 128/8: 1.612 GB (H3) | Sparse rows, any geometry | Values stay 8 bits (57 % of the block level); superblock positions are stored although they follow from the block level (362-704 MB); lab window decode ~8x slower than SIMDBP+window | paper (Ottaviano & Venturini 2014), simplified by us | reference format `pef`, KEEP; claim **provisional** (see Challenges 20261215-06) |
 | Other posting codecs | OptPFD, Simple16, Simple8b, VarintG8IU, Elias-Fano | 128/8: OptPFD 1.587 GB, Simple16 1.675, EF 1.919, G8IU 2.396 (H3) | Size | 400-600 ns/window in the lab | Parker's list | measured at 128/8 only |
 | Residuals vs superblock max (`pef_vpack32_sbd_res`) | Same as `pef_vpack32_sbd`, but each posting stores r = (its superblock's maximum) - (its value) instead of the value, packed the same way (32-value chunks, 4-bit width per chunk) | **Frozen bench (20261216-01): 32/1 2.895 GB, 64/1 2.814 GB, 128/1 2.749 GB**; vs pef_vpack32_sbd -68.1 / -41.9 / -18.8 MB (-2.30 / -1.47 / -0.68 %). Value cost v = 7.00 / 7.14 / 7.26 bits (estimated) vs 7.36. Older BS1_1 model (per-superblock width byte): 3.141 GB at 64/1 | Small superblocks, where postings sit closer to their maximum; gain about half the prediction at 32/1 and 64/1 | One small value under a large maximum gives a large residual, and it sets the width of its whole 32-chunk; residual-0 postings (>= 31 / 23 / 17 %) are scattered among others in posting order, so they rarely make a chunk narrower. Decoding a block value now needs the superblock maximum (and, with derived positions, its rank): read cost unmeasured, bench wall time +29 % | Parker; frame of reference (Goldstein, Ramakrishnan & Shaft 1998) | KEEP; understood in direction (size); claim **provisional** (Challenges 20261216-01); current smallest at all three geometries, size only, no access aid counted (step back 2026-12-16) |
@@ -53,7 +53,10 @@ question); against the T56 + fdir hybrid model at 64/1 (6.939 GB, BS1_1) the 64/
 | 64/1 | pef_vpack32_sbd_res | 2,814,155,674 | 2.814 / 37.488 = 0.0751 x | -338.1 MB (-10.7 %) | 20261216-01 |
 | 128/1 | pef_vpack32_sbd_res | 2,749,070,905 | 2.749 / 36.440 = 0.0754 x | -253.3 MB (-8.4 %) | 20261216-01 |
 
-All rows provisional, no access aid counted (step back 2026-12-16): a size lower bound for this stack, not a usable layout. Smallest measured index overall: pef_vpack32_sbd_res at 128/1. Its block values cannot be
+All rows provisional, no access aid counted (step back 2026-12-16): a size lower bound for this stack, not a usable layout. Smallest measured layout WITH a full directory counted (bounded lookups per read): t56_bitmap
+4,809,821,309 / 4,528,985,455 / 4,304,809,601 B (0.123 / 0.121 / 0.118 x dense SIMDBP, 20261216-02, provisional); the
+gap to the rows above (+1.6 to +1.9 GB) is an upper bound on the price of cheap locate, since t56 stores redundant
+directory bytes and the PEF rows count no aid (Challenges 20261216-02, item 1). Smallest measured index overall: pef_vpack32_sbd_res at 128/1. Its block values cannot be
 decoded without the superblock maxima, and its read cost is unmeasured (bench wall time 141.3 -> 181.9 s). Same
 layout storing plain values (pef_vpack32_sbd, 20261215-10): 2.963 / 2.856 / 2.768 GB. Its size excludes any chunk-offset
 directory (challenge 2 of 20261215-09) and any aid for finding a superblock's rank without decoding block positions
@@ -95,6 +98,11 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    value chunk (needs a counter in the format, not in the frozen bench); (ii) does a flag "value equals superblock
    max" capture most of the gain without a residual stream; (iii) residuals with exceptions (patched packing), since
    residuals have a long tail. (iii) folds into 5b: test exceptions on values first, then on residuals.
+5g. New (20261216-02): the real price of cheap locate is a range, not +1.7 GB. Low end: t56 with superblock
+   occupancy derived from the block level and kinds inferred from offset differences (both redundant today). High
+   end: the sbd_res stack plus a counted rank/offset aid (MORNING QUESTION 11). Also open: the 64/1 component split
+   of t56 measured by counters (payload, bitmap, offsets, kinds, sparse/dense group counts), and a cross-check of a
+   few real terms against Parker's hp-lab hybrid group layout.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
 9. (Morning question) Which layout does Parker's ~5.5-6 GB estimate for 64/1 assume (hybrid groups with his
@@ -408,3 +416,40 @@ whichever (1) and (2) leave more uncertain.
   block-level position coder (dense/sparse or bitmap chunks, families 6 and 1; step back item 2, next), per-term
   choice (family 5, item 3), the EF directory variant (BS1_2 shows it within 5 MB of the bitmap) and a counted
   access aid for the sbd stack (breadth rule: that stack already had three refinements).
+- 2026-12-16 00:50 result 20261216-02, KEEP, claim provisional: t56_bitmap 4.810 / 4.529 / 4.305 GB at 32/64/128,
+  equal to the prediction (BS1_2 model) to the byte (blocks= 3,775,299,860 at every S; superblocks= 1,034,521,449 /
+  753,685,595 / 529,509,741), all terms round-trip (roundtrip_failures 0, summary.json), 95.7 s. It does not change
+  the current best: +1,915 / +1,715 / +1,556 MB vs pef_vpack32_sbd_res, +1,377 MB vs pef at 64/1.
+  Mechanism: at block size 1 an occupied 256-document group holds 8.3 postings on average, so most groups are pairs at
+  16 bits per posting, already above PEF positions plus packed values (13.2 bits); the per-group directory (16-bit
+  offset, 8-bit kind, bitmap and rank counts) adds about 3.7 bits on top (split from the model, not counted). The
+  superblock level is 61-78 % occupied, so it is close to dense SIMDBP and is the only part that shrinks with S.
+  Eight questions: (1) size only. (2) vs dense SIMDBP 0.123 / 0.121 / 0.118 x (measured); vs current best
+  (pef_vpack32_sbd_res) +66 / +61 / +57 %; vs pef +44 / +44 / +43 %. (3) totals measured; component split is model
+  arithmetic. (4) no dependence on k, beta, mu, gamma; superblock level depends on S; occupancy and postings per group
+  depend on dataset and BP order. (5) read is a chain of about 6 dependent loads plus a scan of up to 56 pairs or a
+  256-value unpack; bounded but unmeasured, and it is more than Parker's 2. (6) lossless over nonzero postings.
+  (7) Parker's T56 plus known structures (Roaring containers, sampled rank). (8) missing bytes would show as a total
+  below the model; the total equals an independently specified byte formula and every term decodes through the
+  directory; the match is partly by construction (same rules as the model).
+  Challenges 20261216-02:
+  1. downgraded: +1.7 GB at 64/1 is an upper bound with unequal aids, not the price of O(1) locate. t56 counts a full
+     directory with redundant parts (superblock bitmap and offsets derivable from the block level, kinds partly
+     derivable from offset gaps, 4 unused header bytes per row); the PEF rows count no aid. Range is open question 5g.
+  2. downgraded: claim becomes "bounded number of dependent lookups (about 6) per read, read cost unmeasured"; the
+     95.7 s wall time is whole-benchmark time, not a read cost.
+  3. downgraded: claim is "serialization = BS1_2 model"; the byte match shares the model's rules (unit test formula
+     uses the same threshold). Not checked against Parker's hp-lab hybrid (open question 5g).
+  4. downgraded: "34.8 % vs fdir" and 6.939 GB are BS1_1 model numbers; every comparison with T56 + fdir at 64/1 is
+     labelled "(model)" until a measured t56_fdir row exists.
+  5. answered and downgraded: the report omitted the 64/1 component split asked in item 5 and gave no "not available"
+     note; summary.json has only block_bytes / superblock_bytes (checked). The split in this entry is model arithmetic.
+     "All savings came from superblock storage" is struck: it describes differences between geometries; nothing was
+     saved against any baseline.
+  6. answered: catalogue now credits Parker's T56, Roaring (Chambi et al. 2016) and sampled rank (Jacobson 1989;
+     Vigna 2008); "ours" only for applying the combination at block size 1.
+  7. downgraded: scoped to bp_spladev3, BP order, 8-bit; shuffled order would lower postings per group and raise the
+     directory share.
+  8. downgraded: directory reading is proven only for the bitmap word; rank samples and u32 bases rely on the full-data
+     round trip (rows with more than 8 bitmap words exist in the real data, since docs / 256 / 64 = 540 words per
+     term, but a corrupting test is not there). Claim stays "round trip through the directory, partly tested".

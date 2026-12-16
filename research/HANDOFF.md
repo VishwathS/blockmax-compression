@@ -119,7 +119,7 @@ The job finished in 2 min 0 s with exit code 0. The benchmark took 95.7 s on bp_
 No unexpected failures or unfinished work.
 
 ## Decision
-id: 20261216-01
+id: 20261216-02
 decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes; -2.30 / -1.47 / -0.68 % vs pef_vpack32_sbd (about half the predicted gain), new smallest in size only, read cost unmeasured
+reason: gate PASS, job rc 0, all rows round-trip yes; totals equal the BS1_2 model to the byte; +1.6 to +1.9 GB vs the smallest PEF-stack row (upper bound on the price of cheap locate), not a new best
 claim: provisional
