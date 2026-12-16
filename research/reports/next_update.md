@@ -94,6 +94,21 @@ but those zeros are spread out among other docs, and one small value under a big
 that sets the width for its whole run of 32. Also, reading a doc's value now needs its superblock max first.
 Next I want to try storing the few big values separately (exceptions), for both plain values and residuals.
 
+Then I went after the doc ids, which were about 40 % of what's left and I hadn't touched yet. I swapped the
+Elias-Fano doc ids for binary interpolative coding in blocks of 128 (basically PISA's block_interpolative): write
+the middle doc id using only as many bits as its possible range needs, then do the same for each half. With BP
+order, runs of neighboring docs end up costing 0 bits. Values stay as plain packed values, superblocks as before.
+
+| superblock size | interpolative doc ids | vs Elias-Fano doc ids | vs residuals above |
+|---|---:|---:|---:|
+| 32 docs | 2.77 GB | -194 MB | -126 MB |
+| 64 docs | 2.66 GB | -194 MB | -152 MB |
+| 128 docs | 2.57 GB | -194 MB | -175 MB |
+
+Doc ids go from about 6.1 to 5.0 bits each. Two caveats: my Elias-Fano is a simplified version, so part of the
+gap might just be my version being weak, and interpolative decoding is known to be slow. There's also no
+directory yet, so reading a superblock max means decoding the whole term's doc ids first. Sizes only.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.

@@ -27,6 +27,7 @@ width of its largest value.
 | Superblock high nibble (`sb_high_nibble`) | Superblock level = pef's (full maxima). Per posting: its low 4 bits, plus a 1-bit flag "my high 4 bits differ from my superblock maximum's high 4 bits"; flagged postings also store their real high 4 bits in a separate stream | **Frozen bench (20261215-07): 32/1 3.239 GB, 64/1 3.114 GB, 128/1 3.021 GB**; vs pef -105.3 / -38.3 / +18.4 MB (-3.15 / -1.21 / +0.61 %). Value cost 7.44 / 7.80 / 8.10 bits vs pef's 8 | Small superblocks (32, 64), where the maximum is closer to typical values | 128/1: 77 % of postings need a correction, so 4 + 1 + 4 x 0.77 > 8 bits. Prediction of the max's high half is wrong most of the time at every size. No rank directory for the correction stream (random access O(position), not counted). Old 2.884 GB model omitted low halves of superblock maxima (examples/bs1.rs:379-388) | Parker; impact decomposition (Mackenzie et al. 2022); exceptions = patched coding (PFOR, Zukowski et al. 2006) | KEEP; understood (size); claim **provisional** (Challenges 20261215-07); beats only raw-byte values, not yet an entropy-aware value baseline |
 | Values bit-packed in 32-value chunks (`pef_vpack32`) | pef's positions at both levels; each term's values, in posting order, cut into chunks of 32; each chunk stores a 4-bit width (bits of its largest value) and its 32 values at that width | **Frozen bench (20261215-09): 32/1 3.205 GB, 64/1 3.020 GB, 128/1 2.875 GB**; vs pef -139.7 / -132.3 / -127.2 MB (-4.2 %); vs sb_high_nibble -34.4 / -94.0 / -145.5 MB. Block level 2.520 GB at every S; document value cost v = 7.36 bits (estimated by subtraction) vs 8 raw and 7.44 / 7.80 / 8.10 for sb_high_nibble | Every geometry; gain grows relative to sb_high_nibble as S grows because it does not depend on the superblock max | Only 0.64 bits saved per value: one large value sets the width of 31 others. Independence would give ~7.8 bits, so BP/term-scale correlation is worth only ~0.45 bits. No chunk-offset directory: reading rank r scans earlier width nibbles (uncounted bytes if a directory is added); scalar bit-by-bit decode | standard binary packing / frame of reference (Lemire & Boytsov 2015; Anh & Moffat word-aligned schemes); group rule = Parker's SIMDBP max-width rule applied over postings | KEEP; understood (size); claim **provisional** (Challenges 20261215-09); current smallest at all three geometries |
 | Superblock positions derived from the block level (`pef_vpack32_sbd`) | Same as `pef_vpack32`, but the superblock level stores only the maxima (32-value chunks, 4-bit width each) in superblock order. Which superblocks are occupied is not stored: it is the set of distinct doc / S over the term's document positions, which the block level already holds | **Frozen bench (20261215-10): 32/1 2.963 GB, 64/1 2.856 GB, 128/1 2.768 GB**, equal to the prediction to the byte; vs pef_vpack32 -241.9 / -163.9 / -107.3 MB (-7.55 / -5.43 / -3.73 %); vs pef -11.4 / -9.4 / -7.8 %. Superblock level now 443 / 336 / 248 MB = 7.66 / 7.72 / 7.78 bits per maximum, nothing else | Every geometry; most at small S, where the superblock level has the most entries | Reading superblock j's maximum needs j's rank among occupied superblocks, which now means decoding the term's block positions first; search reads superblock bounds for every query term, so the read cost may be large. The gain is an upper bound for position sharing until a rank aid (counted) is designed | ours (position sharing between levels); the redundancy itself is plain at block size 1 | KEEP; measured, not reviewed (step back 2026-12-16 removed "understood"); claim **provisional** (Challenges 20261215-10: reviewer did not run); smallest storing plain values; superseded in size by its residual variant (20261216-01) |
+| Block positions in binary interpolative coding (`bic_vpack32_sbd`) | Same as `pef_vpack32_sbd` except the block-level document positions: each term's postings are cut into blocks of 128; each block stores two varints (its last document as a gap, and its payload length so a reader can skip it) and then binary interpolative coding of the other documents: write the middle document using only as many bits as the still-possible range needs, then recurse into each half with the narrowed range, so a run of consecutive documents costs 0 bits | **Frozen bench (20261216-03): 32/1 2.769 GB, 64/1 2.662 GB, 128/1 2.574 GB**; block level 2.326 GB at every S, superblocks= equal to pef_vpack32_sbd to the byte. Positions 945.2 MB = 5.04 bits per posting (estimated by subtraction) vs 6.07 for lab PEF (-194.2 MB, -17.0 %). vs pef_vpack32_sbd -194.2 MB at every S; vs pef_vpack32_sbd_res -126.2 / -152.4 / -175.4 MB; vs dense SIMDBP 0.0707 / 0.0710 / 0.0706 x | BP-clustered lists: dense runs cost 0 bits, and the coder adapts at every element instead of per 32-1024-element partition | Speed: recursive, branchy, one dependent bit read per element; no directory (finding a block means summing earlier headers); a superblock maximum read needs a full BIC decode of the term's positions to get the superblock's rank. Header and padding share not measured (estimated about 0.2-0.25 bits) | paper (Moffat & Stuiver 2000); in 128-element blocks it is PISA's `block_interpolative` codec (Ottaviano, Tonellotto, Venturini; evaluated in Pibiri & Venturini 2021); a known codec applied to block-max positions at block size 1 | KEEP; size measured; claim **provisional** (Challenges 20261216-03); gain is "vs lab PEF" only; smallest measured index at every geometry, size only, no access aid counted |
 | Superblock collapse | Drop a superblock's block maxes when its bound is "tight", use the superblock max | 128/8: -55 to -158 MB (SBC1) | | Tight superblocks are rare; bitmap costs more than mild rules save | Parker | dropped at 128/8 (small) |
 | Relative quantization | Block max as a k-bit fraction of its superblock max (lossy bounds) | 128/8: k=5 -174 MB at A +3.7 %, C +4.2 % (RQ1) | | Fixed read cost (+1.9 % A, +4.0 % C) plus looser bounds steer the approximate search | ours (SBC2) | understood, not adopted; lossy, so outside the BS1 lossless phase |
 | Per-term codec choice | Pick the cheapest codec per term | 128/8: 2.5 GB mix (H4) | | Tag and dispatch cost | Parker | untested at 64/1 |
@@ -49,11 +50,16 @@ question); against the T56 + fdir hybrid model at 64/1 (6.939 GB, BS1_1) the 64/
 
 | geometry | layout | total bytes | vs dense SIMDBP (measured) | vs pef | results.tsv row |
 |---|---|---:|---:|---:|---|
-| 32/1 | pef_vpack32_sbd_res | 2,894,962,067 | 2.895 / 39.190 = 0.0739 x | -449.7 MB (-13.4 %) | 20261216-01 |
-| 64/1 | pef_vpack32_sbd_res | 2,814,155,674 | 2.814 / 37.488 = 0.0751 x | -338.1 MB (-10.7 %) | 20261216-01 |
-| 128/1 | pef_vpack32_sbd_res | 2,749,070,905 | 2.749 / 36.440 = 0.0754 x | -253.3 MB (-8.4 %) | 20261216-01 |
+| 32/1 | bic_vpack32_sbd | 2,768,786,378 | 2.769 / 39.190 = 0.0707 x | about -575.9 MB (-17.2 %) | 20261216-03 |
+| 64/1 | bic_vpack32_sbd | 2,661,775,227 | 2.662 / 37.488 = 0.0710 x | about -490.5 MB (-15.6 %) | 20261216-03 |
+| 128/1 | bic_vpack32_sbd | 2,573,644,177 | 2.574 / 36.440 = 0.0706 x | -428.7 MB (-14.3 %) | 20261216-03 |
 
-All rows provisional, no access aid counted (step back 2026-12-16): a size lower bound for this stack, not a usable layout. Smallest measured layout WITH a full directory counted (bounded lookups per read): t56_bitmap
+All rows provisional (Challenges 20261216-03), no access aid counted: BIC has no skip directory and a superblock
+maximum read needs a full decode of the term's positions. Previous smallest: pef_vpack32_sbd_res 2,894,962,067 /
+2,814,155,674 / 2,749,070,905 B (20261216-01); BIC beats it by 126.2 / 152.4 / 175.4 MB while storing plain values,
+so the two gains sit on different parts of the block level (positions vs values); a combined row is not measured.
+"vs pef" for 32/1 and 64/1 uses pef totals reconstructed from earlier rows (about 3,344.7 / 3,152.3 MB).
+Older note (20261216-01 rows): a size lower bound for this stack, not a usable layout. Smallest measured layout WITH a full directory counted (bounded lookups per read): t56_bitmap
 4,809,821,309 / 4,528,985,455 / 4,304,809,601 B (0.123 / 0.121 / 0.118 x dense SIMDBP, 20261216-02, provisional); the
 gap to the rows above (+1.6 to +1.9 GB) is an upper bound on the price of cheap locate, since t56 stores redundant
 directory bytes and the PEF rows count no aid (Challenges 20261216-02, item 1). Smallest measured index overall: pef_vpack32_sbd_res at 128/1. Its block values cannot be
@@ -127,6 +133,13 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
 12. MORNING QUESTION (20261216-03): the alternating dense/sparse preprint (arXiv 2611.28555) is not in the repo, so
    family 6 cannot be mapped onto the interface overnight. Could you put a copy (or its key layout) in research/?
    Default applied: family 6 waits; the step back's position-coder item was run as binary interpolative coding.
+13. New (20261216-03): BIC positions cost 5.04 bits vs 6.07 for lab PEF. Open, ranked: (a) is the gap BIC or a
+   weak lab PEF? Compare against optimally partitioned PEF (Ottaviano & Venturini 2014) or a size split of lab PEF
+   (headers vs EF vs bitvector partitions); (b) counters in the format: header bytes, padding bytes, payload bytes,
+   share of postings coded in 0 bits, and the values part measured separately (today estimated by subtraction);
+   (c) BIC positions plus residual values: estimated about 2,701 / 2,620 / 2,555 MB if the two gains add (they touch
+   different bytes), not measured; (d) a counted skip directory and superblock rank aid (ties to question 11);
+   (e) decode cost per posting vs PEF, blocked on the simulator (question 7); (f) shuffled order.
 
 ## Step back 2026-12-16 (after 6 completed tasks)
 
@@ -463,3 +476,39 @@ whichever (1) and (2) leave more uncertain.
   (bitvector) or sparse (EF) per partition (morning question 12). Prediction 5.3 bits per position (4.5-6.2) vs 6.07,
   about 2.71 GB at 64/1. Rejected for now: per-term choice (family 5, step back item 3, next), a counted aid for the
   sbd stack (breadth rule), minimal-binary or block-size variants of BIC (one change at a time).
+- 2026-12-16 01:00 result 20261216-03, KEEP, claim provisional: bic_vpack32_sbd 2.769 / 2.662 / 2.574 GB at 32/64/128,
+  all terms round-trip, 153.2 s; blocks= 2,326,112,422 at every S, superblocks= equal to pef_vpack32_sbd to the byte
+  (442,673,956 / 335,662,805 / 247,531,755). New smallest everywhere: -194.2 MB vs pef_vpack32_sbd, -126.2 / -152.4 /
+  -175.4 MB vs pef_vpack32_sbd_res. Positions: (2,326,112,422 - 1,380,885,514) = 945,226,908 B, x 8 / 1,500,950,638 =
+  5.04 bits per posting (predicted 5.3, range 4.5-6.2; 49 MB better than central). Mechanism: inside BP-clustered runs
+  the range left for an element equals the elements left, so they cost 0 bits; BIC adapts at every element while lab
+  PEF picks one encoding per partition and pays 13-byte headers. Estimated, not measured: about 11.75 M blocks x 3-4
+  header bytes = 35-47 MB (0.19-0.25 bits) plus about 5 MB padding, so the payload is about 4.8 bits.
+  Eight questions: (1) size only; decoding is slower per element than PEF (unmeasured). (2) vs dense SIMDBP 0.0707 /
+  0.0710 / 0.0706 x (measured); vs current best (pef_vpack32_sbd_res) -4.4 / -5.4 / -6.4 %. (3) totals measured;
+  position bits estimated by subtraction (values part assumed equal to pef_vpack32_sbd's, reused code, unit-tested
+  only); header split estimated. (4) no dependence on k, beta, mu, gamma; superblock level depends on S, positions do
+  not; strongly depends on BP order (clustering) and dataset. (5) at risk: no directory, a block lookup sums earlier
+  headers, and every superblock read needs a full BIC decode of the term's positions; recursive branchy decode.
+  (6) lossless over nonzero postings. (7) known codec: Moffat & Stuiver 2000; blocked form is PISA's
+  `block_interpolative`; applied here to block-max positions at block size 1. (8) missing bytes would show as a
+  superblocks= mismatch or positions far below 4.5 bits; superblocks= match to the byte, blocks= is the stored Vec
+  length (bs1_bench.rs:355-356) including the count and both varints, every term decodes from stored bytes.
+  Challenges 20261216-03:
+  1. downgraded: claim is "5.04 bits vs our simplified lab PEF's 6.07"; no optimally partitioned PEF or PISA
+     comparison, and 5.04 is by subtraction (values part not measured on real data) (open question 13a, 13b).
+  2. downgraded: "smallest in bytes, speed unknown"; BIC is the slowest common posting codec and decode_proxy_ns is NA.
+     The win over pef_vpack32_sbd_res crosses two axes (positions vs values); BIC + residuals is only an estimate
+     (open question 13c), not a claimed total.
+  3. downgraded: the varint is a skip aid in name only: no directory, finding a block is a sequential header scan,
+     and superblock-only reads need a full position decode (decode_superblocks calls positions(&enc.blocks)). This
+     layout cannot do one-document lookups or superblock-only reads cheaply; directory bytes are not counted.
+  4. downgraded: scoped to bp_spladev3, BP order, 8-bit SPLADE v3; shuffled order would erase most 0-bit runs.
+  5. answered and downgraded: the early exit when end - lo == len writes nothing only when every element has r = 1
+     (the reviewer checked widths, bitlen(end-lo-len) = ceil(log2 r)), and every real term round-trips, so the coding
+     is correct; the header / padding / payload split and the 0-bit share are not available (estimates above only).
+  6. answered: superblocks= equal pef_vpack32_sbd's at all three S (results.tsv rows for 20261216-03 vs 20261215-10);
+     the 128-block header bytes are "not available" (report omitted them); the coder's "all savings came from
+     superblock storage" is struck: the whole saving vs the baseline is in blocks= (2,520,359,237 -> 2,326,112,422).
+  7. answered: catalogue credits Moffat & Stuiver 2000 and PISA `block_interpolative` (Pibiri & Venturini 2021);
+     presented as a known codec applied in a new place.
