@@ -76,30 +76,28 @@ superblocks (partial last chunk); random terms at sb 32, 64, 128; `blocks` byte-
 same term; `superblocks` length equals `pef_vpack32`'s superblocks length minus its positions prefix length.
 
 ## Report
-id: 20261215-09
-branch: exp/20261215-09
-commit: 01eebe4
-format: pef_vpack32
+id: 20261215-10
+branch: exp/20261215-10
+commit: a7cbf28
+format: pef_vpack32_sbd
 
-Both the posting list and the superblock maxima use partitioned Elias–Fano
-to store positions. Each group of up to 32 values uses the bit width needed
-by its largest value, with a minimum of one bit. Two widths fit in one byte.
+The block stream stores sorted document positions using partitioned Elias–Fano
+and packs posting values in groups of 32. The superblock stream stores only
+the maximum value for each occupied superblock, also packed in groups of 32.
+The decoder recovers occupied superblock IDs from the document positions.
 
-The release test gate passed (`nice -n 10 cargo test --release --offline`).
-Format tests covered chunk boundaries, width order, and comparisons of
-encoded positions against PEF on random terms.
-
-The job finished with exit code 0 in 3 min 0 s. The benchmark itself took
-129.6 s for all 28,638 terms in bp_spladev3.
+The unit-test gate passed (`cargo test --release --offline`).
+The job finished with exit code 0 after 3 min 0 s. The benchmark took 141.3 s.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 3204883778 | 17.0819 | yes |
-| 64/1 | 3019931527 | 16.0961 | yes |
-| 128/1 | 2875228250 | 15.3248 | yes |
+| 32/1 | 2963033193 | 15.7928 | yes |
+| 64/1 | 2856022042 | 15.2225 | yes |
+| 128/1 | 2767890992 | 14.7527 | yes |
 
-128/1 was smallest. All savings came from the superblock data, as the
-block data stayed at 2520359237 bytes across all three runs. No open issues.
+128/1 was smallest. All savings came from the superblock stream.
+The block stream stayed at 2520359237 bytes across all three geometries.
+No round-trip failures or unfinished runs.
 
 ## Decision
 id: 20261215-09
