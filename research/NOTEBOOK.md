@@ -113,3 +113,5 @@ holds only the template, so his wording cannot be checked; please paste the emai
      round trip was run. No round-trip claim is made.
   5. answered: no `pairs` number was produced or placed next to the model rows; NOTEBOOK "Current best" is
      unchanged and `pairs` is labelled sanity only.
+- 2026-12-15 21:23 (dry run end): morning report written. One task, one usage-limit wait (60 s), no disk or load
+  events. Results leg untested, so the next session opens with `pef` at 64/1 as the anchor.
