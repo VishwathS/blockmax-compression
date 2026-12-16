@@ -11,6 +11,7 @@ use super::Bs1Format;
 
 pub mod pairs;
 pub mod pef;
+pub mod pef_vpack32;
 pub mod sb_high_nibble;
 pub mod simdbp;
 
@@ -18,6 +19,7 @@ pub mod simdbp;
 pub const ALL: &[&dyn Bs1Format] = &[
     &pairs::Pairs,
     &pef::PefBoth,
+    &pef_vpack32::PefVpack32,
     &sb_high_nibble::SbHighNibble,
     &simdbp::Simdbp,
 ];
