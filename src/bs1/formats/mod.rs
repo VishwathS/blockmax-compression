@@ -13,6 +13,7 @@ pub mod pairs;
 pub mod pef;
 pub mod pef_vpack32;
 pub mod pef_vpack32_sbd;
+pub mod pef_vpack32_sbd_res;
 pub mod sb_high_nibble;
 pub mod simdbp;
 
@@ -22,6 +23,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &pef::PefBoth,
     &pef_vpack32::PefVpack32,
     &pef_vpack32_sbd::PefVpack32Sbd,
+    &pef_vpack32_sbd_res::PefVpack32SbdRes,
     &sb_high_nibble::SbHighNibble,
     &simdbp::Simdbp,
 ];
