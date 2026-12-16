@@ -82,28 +82,31 @@ number of postings with residual 0 and the average chunk width if a unit test or
 otherwise say they are not available.
 
 ## Report
-id: 20261215-10
-branch: exp/20261215-10
-commit: a7cbf28
-format: pef_vpack32_sbd
+id: 20261216-01
+branch: exp/20261216-01
+commit: ce14faa
+format: pef_vpack32_sbd_res
 
-The block stream stores sorted document positions using partitioned Elias–Fano
-and packs posting values in groups of 32. The superblock stream stores only
-the maximum value for each occupied superblock, also packed in groups of 32.
-The decoder recovers occupied superblock IDs from the document positions.
+Partitioned Elias–Fano stores posting positions, which identify occupied superblocks.
+The format stores each occupied superblock’s maximum impact and how far each
+posting’s impact falls below that maximum. It packs both streams in groups
+of 32. An all-zero group of differences needs only its width marker.
 
-The unit-test gate passed (`cargo test --release --offline`).
-The job finished with exit code 0 after 3 min 0 s. The benchmark took 141.3 s.
+The release test gate (nice -n 10 cargo test --release --offline) passed with
+zero failures and one ignored test. All four format tests passed, covering
+chunk boundaries, zero widths, decoding with stored maxima, and random terms.
+
+The job finished in 4 min 0 s with exit code 0. The benchmark measured
+181.9 s across 1,500,950,638 postings in bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 2963033193 | 15.7928 | yes |
-| 64/1 | 2856022042 | 15.2225 | yes |
-| 128/1 | 2767890992 | 14.7527 | yes |
+| 32/1 | 2894962067 | 15.4300 | yes |
+| 64/1 | 2814155674 | 14.9993 | yes |
+| 128/1 | 2749070905 | 14.6524 | yes |
 
-128/1 was smallest. All savings came from the superblock stream.
-The block stream stayed at 2520359237 bytes across all three geometries.
-No round-trip failures or unfinished runs.
+128/1 was smallest. From 32/1 to 128/1, block storage grew by about 49 MB,
+but superblock storage fell by about 195 MB. All three runs completed.
 
 ## Decision
 id: 20261215-10
