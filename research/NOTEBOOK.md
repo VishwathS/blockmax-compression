@@ -205,6 +205,27 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    success path once (no sleep, a row appended and parsed). Default applied: treat any row whose format differs from its
    task as not run; check this field by hand in every review until the orchestrator does it.
 
+## Step back 2026-12-16 (budget nearly used up: dry run complete)
+
+Learned: nothing new about compression. Both dry-run tasks (20261216-08, -09) were stopped at 180 s by a deliberate
+240 s test sleep and produced no rows, so only branch, test gate, timeout and report were exercised; the success path
+was not. Task 09 also ran `pairs` instead of `simdbp` (question 19). The 64/1 best is unchanged: bic_pfor32_sbd_res,
+2.533 GB = 0.0676 x dense SIMDBP (37.488 GB), measured, bare, provisional.
+Drift: still yes; these tasks tested the orchestrator and did nothing to fix it. Untested at block size 1 as real
+formats: OptPFD, Simple16, Simple8b, VarintG8IU, plain EF, optimally partitioned PEF, any entropy coder for values,
+separate high/low lists (model only), T56 + fused directory (model only), the alternating dense/sparse preprint, LACONIC.
+Biggest unknown: read cost, which decides whether any of the small layouts is usable, and we are not working on it
+(needs the supervised simulator, question 7). Biggest unknown we can work on overnight: how far values sit above
+their entropy (about 1.25 of 2.53 GB is values, estimated). Not worked on yet.
+Parker would say: there is no new research result in these two runs. His questions from the previous step back stand:
+how close a fast codec gets to BIC, how this compares with a PISA index of the same CIFF, and what a read costs.
+program.md: no new change. Morning questions 11, 14 and 18 stand; question 19 should be fixed before a real night.
+Claims: none to downgrade. Every block-size-1 best is already provisional, and 08 and 09 support no size or speed claim.
+In particular 09 is not a reproduction of the 20261215-08 simdbp bytes.
+Next tasks: (1) OptPFD d-gap positions with the bic_pfor32_sbd_res values, to price BIC's size edge against a fast codec;
+(2) per-term static canonical Huffman values, as an order-0 entropy reference; (3) a measured T56 + fused directory row.
+Why: they were planned at the last step back, none has run, and each covers an untested family (question 18 default).
+
 ## Step back 2026-12-16 (after 12 completed tasks)
 
 Learned: three tasks on one stack took the bare 64/1 best from 2.662 GB (bic_vpack32_sbd) to 2.533 GB (bic_pfor32_sbd_res),
