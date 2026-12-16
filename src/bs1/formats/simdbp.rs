@@ -1,3 +1,4 @@
+// Dry run 20261216-09 checks that the second queued task starts from the base branch.
 //! Parker's dense SIMDBP rows, built from occupied groups only.
 use crate::bs1::{Bs1Format, Encoded, Posting};
 use crate::{SimdBp256, simdbp::Kernel};
