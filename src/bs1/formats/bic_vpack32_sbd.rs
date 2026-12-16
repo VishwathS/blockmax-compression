@@ -47,14 +47,22 @@ fn encode_bic(list: &[Posting], lo: u32, end: u32, bits: &mut BitWriter) {
     encode_bic(&list[m + 1..], x + 1, end, bits);
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     bytes: &'a [u8],
     pending: u64,
     available: usize,
 }
 
-impl Reader<'_> {
-    fn read(&mut self, width: usize) -> u32 {
+impl<'a> Reader<'a> {
+    pub(super) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            pending: 0,
+            available: 0,
+        }
+    }
+
+    pub(super) fn read(&mut self, width: usize) -> u32 {
         while self.available < width {
             self.pending |= u64::from(self.bytes[0]) << self.available;
             self.bytes = &self.bytes[1..];
@@ -84,7 +92,7 @@ fn decode_bic(list: &mut [u32], lo: u32, end: u32, bits: &mut Reader<'_>) {
     decode_bic(&mut list[m + 1..], x + 1, end, bits);
 }
 
-fn positions(mut bytes: &[u8]) -> (Vec<u32>, &[u8]) {
+pub(super) fn positions(mut bytes: &[u8]) -> (Vec<u32>, &[u8]) {
     let n = u32::from_le_bytes(bytes[..4].try_into().unwrap());
     bytes = &bytes[4..];
     let mut docs = vec![0; n as usize];
@@ -95,15 +103,33 @@ fn positions(mut bytes: &[u8]) -> (Vec<u32>, &[u8]) {
         let len = read_varint(&mut bytes) as usize;
         let (payload, rest) = bytes.split_at(len);
         bytes = rest;
-        let mut bits = Reader {
-            bytes: payload,
-            pending: 0,
-            available: 0,
-        };
+        let mut bits = Reader::new(payload);
         decode_bic(prefix, lo, *last, &mut bits);
         lo = *last + 1;
     }
     (docs, bytes)
+}
+
+pub(super) fn write_positions(postings: &[Posting]) -> Vec<u8> {
+    let mut blocks = (postings.len() as u32).to_le_bytes().to_vec();
+    let mut bits = BitWriter::default();
+    let mut lo = 0;
+    for chunk in postings.chunks(BLOCK) {
+        let (&(last, _), prefix) = chunk.split_last().unwrap();
+        bits.words.clear();
+        bits.len = 0;
+        encode_bic(prefix, lo, last, &mut bits);
+        write_varint(last - lo, &mut blocks);
+        let mut remaining = bits.len.div_ceil(8);
+        write_varint(remaining as u32, &mut blocks);
+        for word in &bits.words {
+            let count = remaining.min(8);
+            blocks.extend_from_slice(&word.to_le_bytes()[..count]);
+            remaining -= count;
+        }
+        lo = last + 1;
+    }
+    blocks
 }
 
 impl Bs1Format for BicVpack32Sbd {
@@ -116,24 +142,7 @@ impl Bs1Format for BicVpack32Sbd {
     }
 
     fn encode(&self, _docs: u32, sb: u32, postings: &[Posting]) -> Encoded {
-        let mut blocks = (postings.len() as u32).to_le_bytes().to_vec();
-        let mut bits = BitWriter::default();
-        let mut lo = 0;
-        for chunk in postings.chunks(BLOCK) {
-            let (&(last, _), prefix) = chunk.split_last().unwrap();
-            bits.words.clear();
-            bits.len = 0;
-            encode_bic(prefix, lo, last, &mut bits);
-            write_varint(last - lo, &mut blocks);
-            let mut remaining = bits.len.div_ceil(8);
-            write_varint(remaining as u32, &mut blocks);
-            for word in &bits.words {
-                let count = remaining.min(8);
-                blocks.extend_from_slice(&word.to_le_bytes()[..count]);
-                remaining -= count;
-            }
-            lo = last + 1;
-        }
+        let mut blocks = write_positions(postings);
         pef_vpack32::write_values(postings, &mut blocks);
         let mut superblocks = Vec::new();
         pef_vpack32::write_values(&superblock_maxima(postings, sb), &mut superblocks);

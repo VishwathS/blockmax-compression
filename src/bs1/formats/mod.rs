@@ -9,6 +9,7 @@
 
 use super::Bs1Format;
 
+pub mod bic_pfor32_sbd;
 pub mod bic_vpack32_sbd;
 pub mod pairs;
 pub mod pef;
@@ -22,6 +23,7 @@ pub mod t56_bitmap;
 
 /// Every registered format. Names must be unique.
 pub const ALL: &[&dyn Bs1Format] = &[
+    &bic_pfor32_sbd::BicPfor32Sbd,
     &bic_vpack32_sbd::BicVpack32Sbd,
     &pairs::Pairs,
     &pef::PefBoth,
