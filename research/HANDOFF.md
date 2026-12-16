@@ -94,7 +94,7 @@ The job finished with exit code 0 after 5 min 1 s. The benchmark measured 273.8 
 The document row stayed at 35033663968 bytes across all three geometries. Smaller superblock rows accounted for all savings at larger superblock sizes. No round trips failed and no work remains for this run.
 
 ## Decision
-id: 20261215-07
+id: 20261215-08
 decision: KEEP
-reason: gate PASS, job rc 0, all three rows round-trip yes, superblock bytes equal pef's; -105/-38/+18 MB vs pef as predicted (within 0.01 %)
+reason: gate PASS, job rc 0, all three rows round-trip yes; dense SIMDBP equals the BS1_1 model to the byte (39.190/37.488/36.440 GB)
 claim: provisional

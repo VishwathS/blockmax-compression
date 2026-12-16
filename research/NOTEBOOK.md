@@ -17,7 +17,7 @@ width of its largest value.
 
 | family | plain description | best measured result | wins where | loses where, why | idea from | status |
 |---|---|---|---|---|---|---|
-| SIMDBP | Parker's format: bit-pack every 256-value group at its max width | 128/8: 12.215 GB. 64/1: 37.488 GB (BS1_1, model) | Fast in his search | At block size 1 most groups hold a few nonzeros among 256 slots, so it stores mostly zeros | Parker | baseline |
+| SIMDBP (dense rows) | Parker's format as his builder lays it out: one dense row per term per level (one value per document, one per superblock), cut into 256-value groups, each bit-packed at its max width, empty groups cost only 4 header bits | 128/8: 12.215 GB. **Frozen bench (20261215-08): 32/1 39.190 GB, 64/1 37.488 GB, 128/1 36.440 GB**, equal to the BS1_1 model to the byte; document level 35.034 GB at every S | Fast in his search (O(1) locate: one header read, one group unpack) | At block size 1 only ~18 % of groups are occupied and each occupied group with 1-8 postings pays 32 B per bit of width, so it stores mostly zeros | Parker | reference format `simdbp`, KEEP; claim **provisional** (Challenges 20261215-08); a "naive" baseline, not Parker's ~5.5-6 GB layout |
 | Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood |
 | Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | understood (size), untested in search |
 | Partitioned Elias-Fano (PEF), lab variant (simplified: cuts every 32 elements, partitions up to 1024, plain 13-byte partition headers) | Document positions in Elias-Fano partitions, one byte per value; superblock level stored as a second, independent PEF list | **Frozen bench (20261215-06): 32/1 3.345 GB, 64/1 3.152 GB, 128/1 3.002 GB**; block level 2.640 GB at every geometry (1.501 GB values + 1.139 GB positions and partition headers = 6.07 bits per posting for positions). 128/8: 1.612 GB (H3) | Sparse rows, any geometry | Values stay 8 bits (57 % of the block level); superblock positions are stored although they follow from the block level (362-704 MB); lab window decode ~8x slower than SIMDBP+window | paper (Ottaviano & Venturini 2014), simplified by us | reference format `pef`, KEEP; claim **provisional** (see Challenges 20261215-06) |
@@ -40,14 +40,16 @@ Superseded 2026-12-15 22:40: the BS1_1 model rows for "superblock high nibble" (
 out the low halves of superblock maxima, so they were never comparable. Removed from this table; the measured
 version is below.
 
-Best MEASURED by the frozen bench (status: provisional). "vs SIMDBP (model)" divides by a SIMDBP size MODEL
-(BS1_1); SIMDBP has no measured row at block size 1 yet.
+Best MEASURED by the frozen bench (status: provisional). "vs dense SIMDBP" divides by the MEASURED `simdbp` row
+(20261215-08): Parker's format laid out as one dense row per term per level. It is a size ratio only (speed
+unmeasured), and dense SIMDBP is not the layout behind Parker's ~5.5-6 GB estimate for 64/1 (unknown, morning
+question); against the T56 + fdir hybrid model at 64/1 (6.939 GB, BS1_1) the 64/1 best is 0.449 x.
 
-| geometry | layout | total bytes | vs SIMDBP (model) | vs pef | results.tsv row |
+| geometry | layout | total bytes | vs dense SIMDBP (measured) | vs pef | results.tsv row |
 |---|---|---:|---:|---:|---|
-| 32/1 | sb_high_nibble | 3,239,309,726 | model not recorded here | -105.3 MB (-3.15 %) | 20261215-07 |
-| 64/1 | sb_high_nibble | 3,113,918,739 | 3.114 / 37.488 = 0.083 x (model) | -38.3 MB (-1.21 %) | 20261215-07 |
-| 128/1 | pef (lab PEF) | 3,002,384,276 | model not recorded here | 0 (sb_high_nibble is +18.4 MB) | 20261215-06 |
+| 32/1 | sb_high_nibble | 3,239,309,726 | 3.239 / 39.190 = 0.083 x | -105.3 MB (-3.15 %) | 20261215-07 |
+| 64/1 | sb_high_nibble | 3,113,918,739 | 3.114 / 37.488 = 0.083 x | -38.3 MB (-1.21 %) | 20261215-07 |
+| 128/1 | pef (lab PEF) | 3,002,384,276 | 3.002 / 36.440 = 0.082 x | 0 (sb_high_nibble is +18.4 MB) | 20261215-06 |
 
 Smallest measured index overall: pef at 128/1. sb_high_nibble is best only at 32/1 and 64/1, provisionally (its
 size excludes any rank directory a search would need for the correction stream, and it is compared with raw-byte
@@ -58,9 +60,11 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
 
 ## Open questions (ranked)
 
-1. A measured SIMDBP row at 32/1, 64/1, 128/1 in the frozen bench (a `simdbp` format behind the interface, reusing
-   the crate's byte-identical encoder). Every "vs SIMDBP" number is a model until then (objection 2 of 20261215-06).
-   The BS1_1 PEF model is answered: real bytes = model + 8 B per term per level.
+1. Answered (20261215-08): dense SIMDBP measured 39.190 / 37.488 / 36.440 GB, equal to the BS1_1 model to the byte.
+   New sub-question (morning question): which layout does Parker's ~5.5-6 GB at 64/1 assume? Until known, report
+   both "vs dense SIMDBP" and "vs the T56 + fdir hybrid" (a measured hybrid row in bs1_bench would settle the
+   second; candidate task). Also open: byte identity with dense `SimdBp256::encode` on fully occupied groups and on
+   a few real terms (unit test covers sparse synthetic rows only).
 2. Answered (20261215-07): superblock high nibble measured 3.239 / 3.114 / 3.021 GB, within 0.01 % of prediction;
    the 2.884 GB model "best" was the missing low halves of superblock maxima. Its 1-3 % gain over pef is against
    raw-byte values. Fair next test: an entropy-aware value baseline (question 5), because a prediction that is
@@ -76,6 +80,8 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    of values as a lower bound.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
+9. (Morning question) Which layout does Parker's ~5.5-6 GB estimate for 64/1 assume (hybrid groups with his
+   directory?). Default applied: report "vs dense SIMDBP (measured)" and, beside it, "vs T56 + fdir hybrid (model)".
 8. (Morning question) program.md asks for reference rows for both `pairs` and `pef`, but each job runs one format
    and the turn prompt asks for a new format per task. Default applied: run `pef` (the real reference) as task 06
    with no new code, and skip the `pairs` row tonight (it is a sanity format, about 5 bytes per posting, never a
@@ -172,3 +178,36 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
   Parker compares only against SIMDBP. Prediction: equal to the BS1_1 model to the byte (39.190 / 37.488 / 36.440 GB).
   Rejected for now: per-partition value bit-packing (open question 5, next, the fair baseline for sb_high_nibble);
   derived superblock positions (family 7); alternating dense/sparse preprint (family 6, needs reading first).
+- 2026-12-15 22:50 result 20261215-08, KEEP, claim provisional: dense SIMDBP measured 39.190 / 37.488 / 36.440 GB at
+  32/64/128, equal to the BS1_1 prediction to the byte (blocks= 35,033,663,968 at all three; superblocks= 4,156,108,448
+  / 2,454,686,464 / 1,406,459,296), all terms round-trip, 273.8 s with the sparse group writer. Mechanism: the
+  document level is one 8.84 M-value row per term whatever S is; occupied groups pay 32 B per bit of width for 1-8
+  postings. The superblock level shrinks about 0.58x per doubling (more than pef's 0.72x) because a dense row's size
+  follows the number of slots, not of postings. Every "vs SIMDBP" ratio is now measured: about 0.083 x for the best.
+  Eight questions: (1) size only. (2) this IS the SIMDBP baseline (dense layout); current best is 12.1 / 12.0 / 12.1 x
+  smaller. (3) measured bytes; Parker-equivalence rests on the crate codec's golden vectors plus a synthetic
+  byte-identity test. (4) no dependence on k, beta, mu, gamma; depends on geometry (superblock level), dataset, BP
+  order (occupancy). (5) this is the format search already reads at 128/8, O(1) locate; it is the speed reference,
+  not a risk. (6) lossless. (7) Parker's format. (8) a match by construction could hide a shared wrong rule; the
+  test compares with the full `SimdBp256::encode` output, not with the length functions, so the rule is the codec's.
+  Challenges 20261215-08:
+  1. downgraded: ratios are "vs dense SIMDBP (measured)", not "vs Parker's realistic layout". Parker's ~5.5-6 GB
+     (program.md:27) layout is unknown; vs the T56 + fdir hybrid model at 64/1 (6.939 GB, program.md:23) the best is
+     3.114 / 6.939 = 0.449 x. Morning question added; a measured hybrid row is a candidate task.
+  2. answered: the model match is by construction and is not cited as evidence. The independent evidence is
+     `sparse_matches_dense_simdbp256` (src/bs1/formats/simdbp.rs:110-160), which compares the sparse writer's bytes
+     with the whole-row `SimdBp256::encode` output for both levels at sb 32, 64, 128, and `SimdBp256` is byte-identical
+     to Parker's `compress` by golden vectors (crate CLAUDE.md). Residual gap is objection 3.
+  3. downgraded: byte identity is proven only on sparse synthetic rows (empty, 1 posting, first/last partial group,
+     docs 8,841,823 with 7 postings, ~390 random postings on 100,003 docs); no fully occupied group, no real term.
+     The full-data round trip pairs our encoder with our decoder. Claim: "measured with a writer proven identical on
+     sparse synthetic rows". Fix: unit case with full 256-value groups plus a few real CIFF terms (cheap follow-up).
+  4. answered: Parker's builder makes one zeroed row of ceil(num_docs / b) values per term per level and encodes it
+     with one `compress` call; the length is not stored per term (notes/code_map.md:47-66, 115). The bench excludes
+     the term dictionary and per-term pointers for every format alike (program.md:44-45). Caveat: his laptop build
+     uses 512-value groups (AVX-512), nairobi's AVX2 build uses 256; our row is the 256 one.
+  5. downgraded: every ratio labelled "size only, speed unmeasured" (Current best header). pef and sb_high_nibble
+     need chains of dependent lookups; lab ranking flipped in search before (why.md).
+  6. downgraded: scoped to bp_spladev3, BP order, 8-bit SPLADE v3; occupancy (~18 %) is a BP-order property.
+  7. answered: test is `sparse_matches_dense_simdbp256` (coverage in item 3), path is the sparse group writer
+     (simdbp.rs:44-75 encode, 77-100 decode walks headers and unpacks nonzero-width groups only).

@@ -36,5 +36,19 @@ superblock max, so the high bits differ for 61 % of docs at 32, 70 % at 64 and 7
 low bits of the superblock maxes. I still need to check whether plain bit-packing of the values (no superblock
 prediction) would get the same gain.
 
-Next I want to measure your SIMDBP layout in the same benchmark so the comparison is apples to apples. My earlier
-SIMDBP number at 64/1 (about 37.5 GB) was an estimate.
+I also put SIMDBP through the same benchmark, laid out the way your builder does it: one row per term per level,
+one value per doc, 256-value groups. It came out exactly equal to my earlier estimate:
+
+| superblock size | SIMDBP | best so far | ratio |
+|---|---:|---:|---:|
+| 32 docs | 39.19 GB | 3.24 GB | 0.083 x |
+| 64 docs | 37.49 GB | 3.11 GB | 0.083 x |
+| 128 docs | 36.44 GB | 3.00 GB | 0.082 x |
+
+The doc level alone is 35.0 GB, because only about 18 % of the 256-doc groups have any posting and a group with
+one posting still pays for all 256 slots. These are sizes only, and the other formats need more lookups per read,
+so this isn't a speed claim.
+
+Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
+directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
+dense SIMDBP rows at block size 1.
