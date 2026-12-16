@@ -1,0 +1,19 @@
+bs1_bench: format bic_vpack32_sbd | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 7 s
+bs1_bench: 4097/28638 terms, 13 s
+bs1_bench: 6145/28638 terms, 17 s
+bs1_bench: 8193/28638 terms, 29 s
+bs1_bench: 10241/28638 terms, 42 s
+bs1_bench: 12289/28638 terms, 55 s
+bs1_bench: 14337/28638 terms, 68 s
+bs1_bench: 16385/28638 terms, 80 s
+bs1_bench: 18433/28638 terms, 93 s
+bs1_bench: 20481/28638 terms, 106 s
+bs1_bench: 22529/28638 terms, 119 s
+bs1_bench: 24577/28638 terms, 130 s
+bs1_bench: 26625/28638 terms, 144 s
+bs1_bench: 32/1 total 2768786378 B (14.7575 bits/posting), round trip yes
+bs1_bench: 64/1 total 2661775227 B (14.1871 bits/posting), round trip yes
+bs1_bench: 128/1 total 2573644177 B (13.7174 bits/posting), round trip yes
+bs1_bench: DONE in 153.2 s
