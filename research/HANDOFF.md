@@ -109,7 +109,7 @@ The job finished in 4 min 0 s with exit code 0. The benchmark measured
 but superblock storage fell by about 195 MB. All three runs completed.
 
 ## Decision
-id: 20261215-10
+id: 20261216-01
 decision: KEEP
-reason: gate PASS, job rc 0, all three rows round-trip yes; equal to prediction to the byte, new smallest everywhere (2.768-2.963 GB, -3.7 to -7.5 % vs pef_vpack32), no superblock rank aid counted
+reason: gate PASS, job rc 0, all rows round-trip yes; -2.30 / -1.47 / -0.68 % vs pef_vpack32_sbd (about half the predicted gain), new smallest in size only, read cost unmeasured
 claim: provisional

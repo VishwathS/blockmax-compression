@@ -22,11 +22,11 @@ width of its largest value.
 | Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | size from BS1_2 model only, **provisional** (step back 2026-12-15); untested in search |
 | Partitioned Elias-Fano (PEF), lab variant (simplified: cuts every 32 elements, partitions up to 1024, plain 13-byte partition headers) | Document positions in Elias-Fano partitions, one byte per value; superblock level stored as a second, independent PEF list | **Frozen bench (20261215-06): 32/1 3.345 GB, 64/1 3.152 GB, 128/1 3.002 GB**; block level 2.640 GB at every geometry (1.501 GB values + 1.139 GB positions and partition headers = 6.07 bits per posting for positions). 128/8: 1.612 GB (H3) | Sparse rows, any geometry | Values stay 8 bits (57 % of the block level); superblock positions are stored although they follow from the block level (362-704 MB); lab window decode ~8x slower than SIMDBP+window | paper (Ottaviano & Venturini 2014), simplified by us | reference format `pef`, KEEP; claim **provisional** (see Challenges 20261215-06) |
 | Other posting codecs | OptPFD, Simple16, Simple8b, VarintG8IU, Elias-Fano | 128/8: OptPFD 1.587 GB, Simple16 1.675, EF 1.919, G8IU 2.396 (H3) | Size | 400-600 ns/window in the lab | Parker's list | measured at 128/8 only |
-| Residuals vs superblock max | Store superblock max minus value, packed per superblock | 64/1: 3.141 GB (BS1_1 model), saves 10 MB vs PEF | Superblocks whose values are close to their max | Most occupied superblocks hold 1-4 postings, so the width byte per superblock eats the gain | Parker | needs a real format; model number **provisional** (step back 2026-12-15) |
+| Residuals vs superblock max (`pef_vpack32_sbd_res`) | Same as `pef_vpack32_sbd`, but each posting stores r = (its superblock's maximum) - (its value) instead of the value, packed the same way (32-value chunks, 4-bit width per chunk) | **Frozen bench (20261216-01): 32/1 2.895 GB, 64/1 2.814 GB, 128/1 2.749 GB**; vs pef_vpack32_sbd -68.1 / -41.9 / -18.8 MB (-2.30 / -1.47 / -0.68 %). Value cost v = 7.00 / 7.14 / 7.26 bits (estimated) vs 7.36. Older BS1_1 model (per-superblock width byte): 3.141 GB at 64/1 | Small superblocks, where postings sit closer to their maximum; gain about half the prediction at 32/1 and 64/1 | One small value under a large maximum gives a large residual, and it sets the width of its whole 32-chunk; residual-0 postings (>= 31 / 23 / 17 %) are scattered among others in posting order, so they rarely make a chunk narrower. Decoding a block value now needs the superblock maximum (and, with derived positions, its rank): read cost unmeasured, bench wall time +29 % | Parker; frame of reference (Goldstein, Ramakrishnan & Shaft 1998) | KEEP; understood in direction (size); claim **provisional** (Challenges 20261216-01); current smallest at all three geometries, size only |
 | High/low nibble split | Separate position lists per nonzero nibble | 64/1: 3.851 GB (BS1_1 model) | | Positions are paid twice | paper (Mackenzie et al. 2022) | model only, loses; **provisional** (step back 2026-12-15) |
 | Superblock high nibble (`sb_high_nibble`) | Superblock level = pef's (full maxima). Per posting: its low 4 bits, plus a 1-bit flag "my high 4 bits differ from my superblock maximum's high 4 bits"; flagged postings also store their real high 4 bits in a separate stream | **Frozen bench (20261215-07): 32/1 3.239 GB, 64/1 3.114 GB, 128/1 3.021 GB**; vs pef -105.3 / -38.3 / +18.4 MB (-3.15 / -1.21 / +0.61 %). Value cost 7.44 / 7.80 / 8.10 bits vs pef's 8 | Small superblocks (32, 64), where the maximum is closer to typical values | 128/1: 77 % of postings need a correction, so 4 + 1 + 4 x 0.77 > 8 bits. Prediction of the max's high half is wrong most of the time at every size. No rank directory for the correction stream (random access O(position), not counted). Old 2.884 GB model omitted low halves of superblock maxima (examples/bs1.rs:379-388) | Parker; impact decomposition (Mackenzie et al. 2022); exceptions = patched coding (PFOR, Zukowski et al. 2006) | KEEP; understood (size); claim **provisional** (Challenges 20261215-07); beats only raw-byte values, not yet an entropy-aware value baseline |
 | Values bit-packed in 32-value chunks (`pef_vpack32`) | pef's positions at both levels; each term's values, in posting order, cut into chunks of 32; each chunk stores a 4-bit width (bits of its largest value) and its 32 values at that width | **Frozen bench (20261215-09): 32/1 3.205 GB, 64/1 3.020 GB, 128/1 2.875 GB**; vs pef -139.7 / -132.3 / -127.2 MB (-4.2 %); vs sb_high_nibble -34.4 / -94.0 / -145.5 MB. Block level 2.520 GB at every S; document value cost v = 7.36 bits (estimated by subtraction) vs 8 raw and 7.44 / 7.80 / 8.10 for sb_high_nibble | Every geometry; gain grows relative to sb_high_nibble as S grows because it does not depend on the superblock max | Only 0.64 bits saved per value: one large value sets the width of 31 others. Independence would give ~7.8 bits, so BP/term-scale correlation is worth only ~0.45 bits. No chunk-offset directory: reading rank r scans earlier width nibbles (uncounted bytes if a directory is added); scalar bit-by-bit decode | standard binary packing / frame of reference (Lemire & Boytsov 2015; Anh & Moffat word-aligned schemes); group rule = Parker's SIMDBP max-width rule applied over postings | KEEP; understood (size); claim **provisional** (Challenges 20261215-09); current smallest at all three geometries |
-| Superblock positions derived from the block level (`pef_vpack32_sbd`) | Same as `pef_vpack32`, but the superblock level stores only the maxima (32-value chunks, 4-bit width each) in superblock order. Which superblocks are occupied is not stored: it is the set of distinct doc / S over the term's document positions, which the block level already holds | **Frozen bench (20261215-10): 32/1 2.963 GB, 64/1 2.856 GB, 128/1 2.768 GB**, equal to the prediction to the byte; vs pef_vpack32 -241.9 / -163.9 / -107.3 MB (-7.55 / -5.43 / -3.73 %); vs pef -11.4 / -9.4 / -7.8 %. Superblock level now 443 / 336 / 248 MB = 7.66 / 7.72 / 7.78 bits per maximum, nothing else | Every geometry; most at small S, where the superblock level has the most entries | Reading superblock j's maximum needs j's rank among occupied superblocks, which now means decoding the term's block positions first; search reads superblock bounds for every query term, so the read cost may be large. The gain is an upper bound for position sharing until a rank aid (counted) is designed | ours (position sharing between levels); the redundancy itself is plain at block size 1 | KEEP; understood (size); claim **provisional** (Challenges 20261215-10: reviewer did not run); current smallest at all three geometries |
+| Superblock positions derived from the block level (`pef_vpack32_sbd`) | Same as `pef_vpack32`, but the superblock level stores only the maxima (32-value chunks, 4-bit width each) in superblock order. Which superblocks are occupied is not stored: it is the set of distinct doc / S over the term's document positions, which the block level already holds | **Frozen bench (20261215-10): 32/1 2.963 GB, 64/1 2.856 GB, 128/1 2.768 GB**, equal to the prediction to the byte; vs pef_vpack32 -241.9 / -163.9 / -107.3 MB (-7.55 / -5.43 / -3.73 %); vs pef -11.4 / -9.4 / -7.8 %. Superblock level now 443 / 336 / 248 MB = 7.66 / 7.72 / 7.78 bits per maximum, nothing else | Every geometry; most at small S, where the superblock level has the most entries | Reading superblock j's maximum needs j's rank among occupied superblocks, which now means decoding the term's block positions first; search reads superblock bounds for every query term, so the read cost may be large. The gain is an upper bound for position sharing until a rank aid (counted) is designed | ours (position sharing between levels); the redundancy itself is plain at block size 1 | KEEP; understood (size); claim **provisional** (Challenges 20261215-10: reviewer did not run); smallest storing plain values; superseded in size by its residual variant (20261216-01) |
 | Superblock collapse | Drop a superblock's block maxes when its bound is "tight", use the superblock max | 128/8: -55 to -158 MB (SBC1) | | Tight superblocks are rare; bitmap costs more than mild rules save | Parker | dropped at 128/8 (small) |
 | Relative quantization | Block max as a k-bit fraction of its superblock max (lossy bounds) | 128/8: k=5 -174 MB at A +3.7 %, C +4.2 % (RQ1) | | Fixed read cost (+1.9 % A, +4.0 % C) plus looser bounds steer the approximate search | ours (SBC2) | understood, not adopted; lossy, so outside the BS1 lossless phase |
 | Per-term codec choice | Pick the cheapest codec per term | 128/8: 2.5 GB mix (H4) | | Tag and dispatch cost | Parker | untested at 64/1 |
@@ -49,11 +49,13 @@ question); against the T56 + fdir hybrid model at 64/1 (6.939 GB, BS1_1) the 64/
 
 | geometry | layout | total bytes | vs dense SIMDBP (measured) | vs pef | results.tsv row |
 |---|---|---:|---:|---:|---|
-| 32/1 | pef_vpack32_sbd | 2,963,033,193 | 2.963 / 39.190 = 0.0756 x | -381.6 MB (-11.41 %) | 20261215-10 |
-| 64/1 | pef_vpack32_sbd | 2,856,022,042 | 2.856 / 37.488 = 0.0762 x | -296.2 MB (-9.40 %) | 20261215-10 |
-| 128/1 | pef_vpack32_sbd | 2,767,890,992 | 2.768 / 36.440 = 0.0760 x | -234.5 MB (-7.81 %) | 20261215-10 |
+| 32/1 | pef_vpack32_sbd_res | 2,894,962,067 | 2.895 / 39.190 = 0.0739 x | -449.7 MB (-13.4 %) | 20261216-01 |
+| 64/1 | pef_vpack32_sbd_res | 2,814,155,674 | 2.814 / 37.488 = 0.0751 x | -338.1 MB (-10.7 %) | 20261216-01 |
+| 128/1 | pef_vpack32_sbd_res | 2,749,070,905 | 2.749 / 36.440 = 0.0754 x | -253.3 MB (-8.4 %) | 20261216-01 |
 
-All rows provisional. Smallest measured index overall: pef_vpack32_sbd at 128/1. Its size excludes any chunk-offset
+All rows provisional. Smallest measured index overall: pef_vpack32_sbd_res at 128/1. Its block values cannot be
+decoded without the superblock maxima, and its read cost is unmeasured (bench wall time 141.3 -> 181.9 s). Same
+layout storing plain values (pef_vpack32_sbd, 20261215-10): 2.963 / 2.856 / 2.768 GB. Its size excludes any chunk-offset
 directory (challenge 2 of 20261215-09) and any aid for finding a superblock's rank without decoding block positions
 (20261215-10); it is a size upper bound for position sharing, not a usable layout yet. Same layout with superblock
 positions stored (pef_vpack32, 20261215-09): 3.205 / 3.020 / 2.875 GB. Earlier bests: sb_high_nibble 3.239 / 3.114 GB
@@ -88,6 +90,11 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (c) chunk size 16/64/128 and a per-term single width, to split term-scale from BP-neighbour correlation;
    (d) cost of a sampled chunk-offset directory (bytes and a read proxy); (e) per-term empirical entropy of values
    as a lower bound.
+5f. New (20261216-01): residuals saved only 0.36 / 0.22 / 0.10 bits per value under max-width chunks. Open:
+   (i) how many residual-0 postings and width-0 chunks there are, and how often a residual chunk is wider than the
+   value chunk (needs a counter in the format, not in the frozen bench); (ii) does a flag "value equals superblock
+   max" capture most of the gain without a residual stream; (iii) residuals with exceptions (patched packing), since
+   residuals have a long tail. (iii) folds into 5b: test exceptions on values first, then on residuals.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
 9. (Morning question) Which layout does Parker's ~5.5-6 GB estimate for 64/1 assume (hybrid groups with his
@@ -329,3 +336,38 @@ whichever (1) and (2) leave more uncertain.
   step back next task (3). Prediction v = 6.6 / 6.9 / 7.2 bits (range 5.8-7.7) vs 7.36, gain largest at 32/1.
   Rejected for now: hybrid T56 + compact directory (family 4; model 4.524 GB, little new information about the
   goal, still owed one fair test), exceptions/patched value packing (open question 5b, next if residuals lose).
+- 2026-12-16 00:45 result 20261216-01, KEEP, claim provisional: pef_vpack32_sbd_res 2.895 / 2.814 / 2.749 GB at
+  32/64/128, all terms round-trip, superblocks= byte-count equal to pef_vpack32_sbd at all three S, 181.9 s; new
+  smallest everywhere, but only -68.1 / -41.9 / -18.8 MB (-2.30 / -1.47 / -0.68 %) vs pef_vpack32_sbd.
+  Prediction vs result: v = (blocks - 1,139,473,723) x 8 / 1,500,950,638 = 7.00 / 7.14 / 7.26 bits (central
+  6.6 / 6.9 / 7.2, range 5.8-7.7): inside the range, ordering across S as predicted, but about half the central gain
+  at 32/1 and 64/1. Wrong assumption: that the >= 31 / 23 / 17 % residual-0 postings would lower chunk widths. In
+  posting order they are scattered among other postings, and a chunk's width is set by its largest residual, which
+  comes from its smallest value under a high maximum; zeros only help when a whole chunk sits near its maxima.
+  Mechanism: residuals win where BP puts similar values in one superblock, and the win fades as S grows (higher
+  maxima, more mixed values), the same trend as sb_high_nibble.
+  Eight questions: (1) size only (read cost unmeasured, wall time +29 %). (2) vs dense SIMDBP 0.0739 / 0.0751 /
+  0.0754 x (measured); vs current best (pef_vpack32_sbd) -2.30 / -1.47 / -0.68 %. (3) totals measured; v estimated by
+  subtraction (positions prefix assumed equal to pef's, unit-tested); residual-0 share is a lower bound from m, not
+  counted. (4) no dependence on k, beta, mu, gamma; depends on S (gain shrinks), dataset, BP order. (5) at risk: a
+  block value needs its superblock maximum, which needs the superblock's rank (derived positions), so one read
+  touches both levels; Parker's search usually reads the superblock max first, which may hide part of it.
+  (6) lossless over nonzero postings. (7) Parker's idea; frame of reference (Goldstein, Ramakrishnan & Shaft 1998),
+  patched coding (Zukowski et al. 2006) as the natural follow-up. (8) missing bytes would push v below 5.8; v sits
+  near the baseline, superblocks= equal to the baseline's, round trip decodes from both stored vectors (a unit test
+  corrupts a maximum and sees the values change); no sign of a bug.
+  Challenges 20261216-01:
+  1. downgraded: claim is "direction right, about half the predicted size gain at 32/1 and 64/1"; the per-chunk
+     breakdown (residual-0 count, width-0 chunks, chunks widened by residuals) is not available (open question 5f-i).
+  2. answered: deltas vs pef_vpack32_sbd and vs the prediction stated above (results.tsv rows 14-19); the two
+     requested statistics were not reported by the coder and are marked not available.
+  3. downgraded: size only. Read cost unmeasured; decoding blocks now needs the superblock stream; bench wall time rose
+     141.3 -> 181.9 s (whole-benchmark, not latency). Not offered to Parker as a usable format.
+  4. downgraded: scoped to bp_spladev3, BP order, block size 1, S = 32 / 64 / 128; sign in shuffled order or at
+     larger S unknown (trend suggests the gain vanishes near S = 256).
+  5. downgraded: this tests "residuals under max-width chunk packing", not the residual family; a max-equal flag
+     ablation and patched packing of residuals are untested (open question 5f-ii, 5f-iii).
+  6. answered: bench counts blocks.len() + superblocks.len() (src/bs1/mod.rs:37); superblocks= identical to the
+     baseline at all three S (results.tsv 14-19); catalogue now says block values need the superblock stream; the term
+     dictionary and stream offsets are excluded for every format alike.
+  7. answered: catalogue credits Parker and frame of reference (Goldstein et al. 1998); patched coding cited.

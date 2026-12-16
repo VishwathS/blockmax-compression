@@ -80,6 +80,20 @@ The doc level alone is 35.0 GB, because only about 18 % of the 256-doc groups ha
 one posting still pays for all 256 slots. These are sizes only, and the other formats need more lookups per read,
 so this isn't a speed claim.
 
+I also tried your residual idea on top of that: each doc stores (its superblock max minus its value) instead of
+the value, packed the same way (runs of 32, each at the width of its largest residual).
+
+| superblock size | residuals | vs storing values |
+|---|---:|---:|
+| 32 docs | 2.89 GB | -68 MB (-2.3 %) |
+| 64 docs | 2.81 GB | -42 MB (-1.5 %) |
+| 128 docs | 2.75 GB | -19 MB (-0.7 %) |
+
+It helps a bit, but about half of what I expected at 32 and 64. At least one doc per superblock gets residual 0,
+but those zeros are spread out among other docs, and one small value under a big max still makes a big residual
+that sets the width for its whole run of 32. Also, reading a doc's value now needs its superblock max first.
+Next I want to try storing the few big values separately (exceptions), for both plain values and residuals.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.
