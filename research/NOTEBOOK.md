@@ -54,6 +54,10 @@ rows are not in results.tsv yet.
 5. Values: bit-pack values per partition at the partition's max width instead of one byte each.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
+8. (Morning question) program.md asks for reference rows for both `pairs` and `pef`, but each job runs one format
+   and the turn prompt asks for a new format per task. Default applied: run `pef` (the real reference) as task 06
+   with no new code, and skip the `pairs` row tonight (it is a sanity format, about 5 bytes per posting, never a
+   candidate). Run it later if you want the row.
 
 ## Backburner
 
@@ -62,3 +66,5 @@ rows are not in results.tsv yet.
 ## Session log
 
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
+- 2026-12-15 22:19 task 20261215-06: reference run of `pef` at 32/1, 64/1, 128/1 (program.md's first task; results.tsv
+  empty, so nothing new can be compared yet). Rejected for now: superblock high nibble as a real format (next task, needs a baseline row first) and the `pairs` row (sanity only; see open question 8).
