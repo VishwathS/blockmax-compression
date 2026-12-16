@@ -89,24 +89,30 @@ chunk (for example 5 values); (e) a tie case resolves to the larger b. Also a si
 values part equals chunks + ceil(sum of chosen bits / 8).
 
 ## Report
-id: 20261216-04
-branch: exp/20261216-04
-commit: 8c37446
-format: per_term_min
+id: 20261216-05
+branch: exp/20261216-05
+commit: 8764a1b
+format: bic_pfor32_sbd
 
-For each term, the encoder tries eight formats and keeps the one with the smallest combined block and superblock size. It stores both streams and prefixes the block stream with one byte identifying the format. The first candidate wins ties.
+The format uses binary interpolative coding for positions in groups of 128.
+Those positions identify occupied superblocks. Each chunk of 32 block values
+stores the low bits together and records the positions and extra bits of
+larger values separately. Each group of 32 superblock maxima uses the bit
+width of its largest value.
 
-The release test gate (`nice -n 10 cargo test --release --offline`) passed. All four format tests passed, covering minimum size and round trips, ties, missing tags, and unknown tags.
-
-The job finished with exit code 0 after 12 min 0 s. The benchmark measured 677.2 s for 28,638 terms on bp_spladev3.
+The release test gate passed (`nice -n 10 cargo test --release --offline`).
+The job exited with code 0 after 3 min 0 s. The benchmark measured 162.7 s
+on bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 2768291900 | 14.7549 | yes |
-| 64/1 | 2661626342 | 14.1863 | yes |
-| 128/1 | 2573613928 | 13.7172 | yes |
+| 32/1 | 2721760495 | 14.5069 | yes |
+| 64/1 | 2614749344 | 13.9365 | yes |
+| 128/1 | 2526618294 | 13.4668 | yes |
 
-From 32/1 to 128/1, block storage grew by 464,229 bytes while superblock storage shrank by 195,142,201 bytes. All geometries completed with zero round-trip failures. No work remains for this run.
+128/1 was smallest. All savings came from the superblock data.
+Block data stayed at 2279086539 bytes across all three runs.
+No round-trip failures or unfinished checks.
 
 ## Decision
 id: 20261216-04
