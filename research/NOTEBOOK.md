@@ -512,3 +512,8 @@ whichever (1) and (2) leave more uncertain.
      superblock storage" is struck: the whole saving vs the baseline is in blocks= (2,520,359,237 -> 2,326,112,422).
   7. answered: catalogue credits Moffat & Stuiver 2000 and PISA `block_interpolative` (Pibiri & Venturini 2021);
      presented as a known codec applied in a new place.
+- 2026-12-16 01:00 task 20261216-04: `per_term_min` (per term, the smallest of 8 kept formats plus a 1-byte tag;
+  family 5, Parker's idea), all three geometries; step back 2026-12-16 item (3) as written. Prediction -20 / -10 / -5
+  MB vs bic_vpack32_sbd, hard bound total <= bic + 28,638 B; under 1 % means combine features rather than choose.
+  Rejected for now: BIC positions + residual values (open question 13c; a combination, better after we know whether
+  terms disagree), optimally partitioned PEF (13a), counted access aid (breadth rule), family 6 (preprint missing).
