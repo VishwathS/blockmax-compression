@@ -855,3 +855,5 @@ whichever (1) and (2) leave more uncertain.
      when task 1 fails or produces rows is untested.
   4. answered: this entry and Decision 20261216-09 state the format mismatch; nothing entered in the simdbp or pairs
      catalogue rows.
+- 2026-12-16 11:57 DRY RUN morning report (research/MORNING_REPORT.md; previous real-night report kept in morning/): 2 tasks, both
+  DROP (timeout by design), no rows, current best unchanged; fix question 19 and test the success path before the next real night.
