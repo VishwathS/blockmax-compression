@@ -1,0 +1,21 @@
+//! Registry of block-size-one formats (NOT frozen: the coder adds one line per new format).
+//!
+//! To add a format `foo`:
+//! 1. write `src/bs1/formats/foo.rs` with a unit struct implementing `crate::bs1::Bs1Format`;
+//! 2. add `pub mod foo;` below and `&foo::Foo` to [`ALL`].
+//!
+//! The generic tests in `tests/bs1_formats.rs` then check it on synthetic edge cases, and the
+//! frozen benchmark `examples/bs1_bench.rs --format foo` measures it on the real data.
+
+use super::Bs1Format;
+
+pub mod pairs;
+pub mod pef;
+
+/// Every registered format. Names must be unique.
+pub const ALL: &[&dyn Bs1Format] = &[&pairs::Pairs, &pef::PefBoth];
+
+/// Looks a format up by name.
+pub fn by_name(name: &str) -> Option<&'static dyn Bs1Format> {
+    ALL.iter().copied().find(|f| f.name() == name)
+}

@@ -25,7 +25,7 @@ Machine-wide rules (no sudo, no deletes, no killing processes, Parker's repo and
 ## Git
 - Commit as the user only: `git -c user.name="Vishwath Shankar" -c
   user.email="vishwath@ucsb.edu" commit ...`. **No `Co-Authored-By` line.**
-- Never push.
+- Never push. Exception: `~/lsp-work/orch/*.sh` pushes experiment branches (see `~/lsp-work/CLAUDE.md`).
 
 ## Pre-commit checks (nairobi), all under `nice -n 10`
 ```

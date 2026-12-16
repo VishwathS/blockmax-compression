@@ -350,6 +350,69 @@ impl PartitionedEf {
         row
     }
 
+    /// Serializes a row to bytes (BS1 benchmark reference format). Layout, little endian:
+    /// `u32 partitions, u32 values, u32 stored_bits`, then `upper[P] u32`, `rank[1..=P] u32`
+    /// (rank[0] is always 0), `off[P] u32`, `kind[P] u8`, the bit stream rounded up to
+    /// whole bytes, and one byte per value. `n` is not stored (the caller knows it).
+    pub fn to_bytes(row: &PefRow, out: &mut Vec<u8>) {
+        let p = row.upper.len();
+        for x in [p, row.values.len(), row.stored_bits] {
+            out.extend_from_slice(&u32::try_from(x).expect("fits u32").to_le_bytes());
+        }
+        for list in [&row.upper[..], &row.rank[1..], &row.off[..]] {
+            for x in list {
+                out.extend_from_slice(&x.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&row.kind);
+        let bit_bytes = row.stored_bits.div_ceil(8);
+        out.extend(
+            row.bits
+                .iter()
+                .flat_map(|w| w.to_le_bytes())
+                .take(bit_bytes),
+        );
+        out.extend_from_slice(&row.values);
+    }
+
+    /// Inverse of [`Self::to_bytes`]. Returns the row and the number of bytes consumed.
+    pub fn from_bytes(n: usize, bytes: &[u8]) -> (PefRow, usize) {
+        let mut at = 0;
+        let u32_at = |at: &mut usize| {
+            let v = u32::from_le_bytes(bytes[*at..*at + 4].try_into().unwrap());
+            *at += 4;
+            v
+        };
+        let p = u32_at(&mut at) as usize;
+        let nv = u32_at(&mut at) as usize;
+        let stored_bits = u32_at(&mut at) as usize;
+        let upper: Vec<u32> = (0..p).map(|_| u32_at(&mut at)).collect();
+        let mut rank = vec![0];
+        rank.extend((0..p).map(|_| u32_at(&mut at)));
+        let off: Vec<u32> = (0..p).map(|_| u32_at(&mut at)).collect();
+        let kind = bytes[at..at + p].to_vec();
+        at += p;
+        let bit_bytes = stored_bits.div_ceil(8);
+        let mut bits = vec![0u64; bit_bytes.div_ceil(8) + 2]; // + read padding
+        for (i, &b) in bytes[at..at + bit_bytes].iter().enumerate() {
+            bits[i / 8] |= u64::from(b) << (8 * (i % 8));
+        }
+        at += bit_bytes;
+        let values = bytes[at..at + nv].to_vec();
+        at += nv;
+        let row = PefRow {
+            n,
+            upper,
+            rank,
+            off,
+            kind,
+            bits,
+            stored_bits,
+            values,
+        };
+        (row, at)
+    }
+
     /// Visits the stored positions and values without allocating a dense row.
     pub fn visit_postings(row: &PefRow, mut emit: impl FnMut(u32, u8)) {
         for k in 0..row.upper.len() {
