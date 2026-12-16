@@ -76,23 +76,23 @@ full superblock maxima, so that it is comparable with `pef` and with SIMDBP.
    (decoding superblocks before blocks, bit unpacking), so expect about 5 min; plan 10 min, hard limit 30 min.
 
 ## Report
-id: 20261215-06
-branch: exp/20261215-06
-commit: f2c9793
-format: pef
+id: 20261215-07
+branch: exp/20261215-07
+commit: 0471966
+format: sb_high_nibble
 
-PEF stores document positions and their values in one list and nonempty superblock positions and their maximum values in another. Both lists compress positions with Partitioned Elias-Fano and store each value in one byte.
+The format uses partitioned Elias–Fano to encode positions and stores each nonempty superblock’s full maximum score. It packs the low four bits of every score and uses the maximum’s high four bits as the prediction. A flag marks each mismatch, and only mismatches need explicit high bits.
 
-The release test gate (`cargo test --release --offline`) passed with 200 tests passed, 0 failed and 1 ignored.
-The job completed with exit code 0 in 3 min 0 s. The benchmark itself took 128.6 s on bp_spladev3.
+The orchestrator’s `nice -n 10 cargo test --release --offline` gate passed with zero failures and one ignored test.
+The job finished successfully in 3 min 0 s (exit code 0). The benchmark measured 157.5 s on bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 3344599022 | 17.8266 | yes |
-| 64/1 | 3152205848 | 16.8011 | yes |
-| 128/1 | 3002384276 | 16.0026 | yes |
+| 32/1 | 3239309726 | 17.2654 | yes |
+| 64/1 | 3113918739 | 16.5970 | yes |
+| 128/1 | 3020765762 | 16.1005 | yes |
 
-128/1 was smallest. All savings came from the superblock list. The block list stayed at 2640424361 bytes across all three geometries. No unfinished work was identified.
+Larger superblocks increased block storage, but savings in superblock storage outweighed that increase at both steps. The smallest total was at 128/1. All planned runs completed.
 
 ## Decision
 id: 20261215-06
