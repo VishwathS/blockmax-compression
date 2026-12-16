@@ -16,7 +16,7 @@ fn write_varint(mut x: u32, out: &mut Vec<u8>) {
     out.push(x as u8);
 }
 
-fn read_varint(input: &mut &[u8]) -> u32 {
+pub(super) fn read_varint(input: &mut &[u8]) -> u32 {
     let mut x = 0;
     let mut shift = 0;
     loop {
@@ -75,7 +75,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn decode_bic(list: &mut [u32], lo: u32, end: u32, bits: &mut Reader<'_>) {
+pub(super) fn decode_bic(list: &mut [u32], lo: u32, end: u32, bits: &mut Reader<'_>) {
     if list.is_empty() {
         return;
     }
