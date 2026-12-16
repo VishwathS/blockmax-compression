@@ -1,0 +1,4 @@
+bs1_bench: format pairs | 4 terms, 520 docs | sb [64]
+bs1_bench: 1/4 terms, 0 s
+bs1_bench: 64/1 total 792 B (44.9362 bits/posting), round trip yes
+bs1_bench: DONE in 0.0 s
