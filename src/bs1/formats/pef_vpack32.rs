@@ -7,13 +7,18 @@ use crate::lab::pef::PartitionedEf;
 pub struct PefVpack32;
 const CHUNK: usize = 32;
 
-fn write(n: usize, list: &[Posting]) -> Vec<u8> {
+pub(super) fn write(n: usize, list: &[Posting]) -> Vec<u8> {
     let (positions, values): (Vec<_>, Vec<_>) = list.iter().copied().unzip();
     let mut out = Vec::new();
     PartitionedEf::positions_to_bytes(
         &PartitionedEf::encode_postings(n, &positions, values),
         &mut out,
     );
+    write_values(list, &mut out);
+    out
+}
+
+pub(super) fn write_values(list: &[Posting], out: &mut Vec<u8>) {
     let widths = out.len();
     out.resize(widths + list.chunks(CHUNK).len().div_ceil(2), 0);
     out.reserve(list.len());
@@ -38,11 +43,14 @@ fn write(n: usize, list: &[Posting]) -> Vec<u8> {
             out.push(pending as u8);
         }
     }
-    out
 }
 
 fn read(n: usize, bytes: &[u8]) -> Vec<Posting> {
     let (positions, streams) = PartitionedEf::positions_from_bytes(n, bytes);
+    read_values(&positions, streams)
+}
+
+pub(super) fn read_values(positions: &[u32], streams: &[u8]) -> Vec<Posting> {
     let chunks = positions.chunks(CHUNK);
     let (widths, payload) = streams.split_at(chunks.len().div_ceil(2));
     let mut payload = payload.iter().copied();
