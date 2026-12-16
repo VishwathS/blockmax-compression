@@ -199,6 +199,11 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (a) one fast block codec for positions, (b) an order-0 entropy coder for values (a lower-bound reference) and
    (c) a measured T56 + fused directory row exist. Default applied until you answer: no further refinement of the
    BIC/PFOR stack tonight; the next tasks come from (a)-(c).
+19. MORNING QUESTION (dry run 2026-12-16 review): in task 20261216-09 the job ran `bs1_bench --format pairs` while the
+   task asked for `simdbp`, and neither the gate nor the report header caught it. Proposed: the orchestrator checks that
+   job.env's `--format` equals the task's "Format name to register" before running, and the dry run also tests the
+   success path once (no sleep, a row appended and parsed). Default applied: treat any row whose format differs from its
+   task as not run; check this field by hand in every review until the orchestrator does it.
 
 ## Step back 2026-12-16 (after 12 completed tasks)
 
@@ -807,3 +812,25 @@ whichever (1) and (2) leave more uncertain.
      but no independent decoder checks the byte layout of width-0 and capped chunks on real data (17b).
 - 2026-12-16 11:46 DRY RUN queue 20261216-08 / -09: one-line comments in `pairs` and `simdbp` at 64/1, to test the
   orchestrator only (no research content). Step back's next tasks (block_optpfor positions, Huffman values, T56 + fused directory) deferred to the next real night, unchanged.
+- 2026-12-16 11:56 DRY RUN review 20261216-08 / -09: both gates PASS (237 passed, 1 ignored), both jobs TIMEOUT at 180 s
+  (the dry run's job.env adds `--sleep-secs 240`), no results.tsv rows, empty summary.json. DROP both (job not DONE).
+  Learned about the orchestrator, not about compression: branch, comment commit, gate, timeout kill and failure report
+  work; the success path (summary.json parse, row append, merge) is untested; and -09's job.env ran `--format pairs`
+  although its task named `simdbp`, with nothing flagging it (see open question 19). No catalogue, current-best or
+  next_update change. The eight questions: (1) neither size nor speed; (2) no comparison, no row; (3) nothing measured
+  beyond gate pass and timeout; (4) n/a; (5) n/a; (6) n/a, source change is comment-only; (7) orchestrator test, ours;
+  (8) no result to explain away.
+  Challenges 20261216-08:
+  1. downgraded: claim is "timeout path verified (facts-review-1: TIMEOUT 180 s, process group stopped), success path
+     untested".
+  2. downgraded: prediction "not evaluated"; no `pairs` row or baseline entered anywhere.
+  3. answered: diff at 996eca3 is one `//` line (facts-review-1, TASK 20261216-08 diff); claim worded "source change is
+     comment-only; output not measured"; DROP keeps it out of exp/ and main.
+  Challenges 20261216-09:
+  1. downgraded: task not run as specified (job.env `--format pairs`, task `simdbp`); recorded as an orchestrator gap
+     (open question 19), cause (dry-run override or task-to-job translation) not established.
+  2. downgraded: prediction "not evaluated"; the 20261215-08 simdbp total is not restated as reproduced.
+  3. downgraded: claim narrowed to "dba0b08's diff vs base holds only the simdbp.rs comment, not 996eca3"; isolation
+     when task 1 fails or produces rows is untested.
+  4. answered: this entry and Decision 20261216-09 state the format mismatch; nothing entered in the simdbp or pairs
+     catalogue rows.

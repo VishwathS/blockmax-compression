@@ -81,3 +81,15 @@ The only source change was a comment in simdbp.rs. The job selected a different
 format, so the planned byte comparison with 20261215-08 remains unfinished.
 
 ## Decisions
+
+### Decision 20261216-08
+id: 20261216-08
+decision: DROP
+reason: job TIMEOUT at 180 s (dry-run sleep), no results.tsv rows; gate PASS, only the timeout path was tested
+claim: provisional
+
+### Decision 20261216-09
+id: 20261216-09
+decision: DROP
+reason: job TIMEOUT at 180 s, no rows; job.env ran --format pairs, not the task's simdbp (task not run as specified)
+claim: provisional
