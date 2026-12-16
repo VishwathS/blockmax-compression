@@ -3,3 +3,4 @@ date	question	decision	reason
 2026-12-15	Latency budget	<= +10% at configs A and C; B retired	Parker
 2026-12-15	KEEP rule	Merge every format that passes the full round trip and tests	Keep working code in the catalogue; best per geometry tracked separately
 2026-12-15	decode_proxy_ns	NA until a query-driven access simulator exists (supervised session)	Lab speed misled the project twice
+2026-12-15	20261215-06: keep pef reference rows (32/1, 64/1, 128/1)?	KEEP, claim provisional	Gate PASS, job rc 0, all rows round-trip yes; bytes = model + 8 B/term/level as predicted; SIMDBP comparison is still a model, so a measured SIMDBP row comes next

@@ -67,6 +67,7 @@ The job completed with exit code 0 in 3 min 0 s. The benchmark itself took 128.6
 128/1 was smallest. All savings came from the superblock list. The block list stayed at 2640424361 bytes across all three geometries. No unfinished work was identified.
 
 ## Decision
-id: none
-decision: none
-reason: none
+id: 20261215-06
+decision: KEEP
+reason: gate PASS, job rc 0, all three rows round-trip yes; bytes equal the BS1_1 model plus 8 B per term per level as predicted
+claim: provisional
