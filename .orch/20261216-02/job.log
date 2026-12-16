@@ -1,0 +1,19 @@
+bs1_bench: format t56_bitmap | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 4 s
+bs1_bench: 4097/28638 terms, 8 s
+bs1_bench: 6145/28638 terms, 11 s
+bs1_bench: 8193/28638 terms, 19 s
+bs1_bench: 10241/28638 terms, 27 s
+bs1_bench: 12289/28638 terms, 35 s
+bs1_bench: 14337/28638 terms, 43 s
+bs1_bench: 16385/28638 terms, 50 s
+bs1_bench: 18433/28638 terms, 58 s
+bs1_bench: 20481/28638 terms, 66 s
+bs1_bench: 22529/28638 terms, 74 s
+bs1_bench: 24577/28638 terms, 82 s
+bs1_bench: 26625/28638 terms, 90 s
+bs1_bench: 32/1 total 4809821309 B (25.6361 bits/posting), round trip yes
+bs1_bench: 64/1 total 4528985455 B (24.1393 bits/posting), round trip yes
+bs1_bench: 128/1 total 4304809601 B (22.9444 bits/posting), round trip yes
+bs1_bench: DONE in 95.7 s
