@@ -130,6 +130,21 @@ Values go from about 7.36 to 7.11 bits, about half what I expected. Each excepti
 run's width only pays when it has very few big values, and most runs have several. The bigger per-run header
 (a byte instead of 4 bits) also eats about a third of the gain. Sizes only; decoding gets an extra patch step.
 
+None of the formats above had a way to jump into the middle of a list, so I added one to the smallest and counted
+its bytes. Every 128 doc ids get a 16-byte entry (last doc id, where the block starts, where its values start, how
+many occupied superblocks come before it), plus a few offsets for the superblock maxes. With it, any single read
+decodes at most one block of 128 doc ids instead of the whole term.
+
+| superblock size | with directory | vs without | vs SIMDBP |
+|---|---:|---:|---:|
+| 32 docs | 2.92 GB | +195 MB (+7.2 %) | 0.074 x |
+| 64 docs | 2.81 GB | +193 MB (+7.4 %) | 0.075 x |
+| 128 docs | 2.72 GB | +192 MB (+7.6 %) | 0.075 x |
+
+The directory is about 1 bit per posting. It's a simple version (plain 4-byte fields, one entry per block), so
+sampling it should cut that a lot. This is still sizes only: reading a block now touches a bounded amount, but
+interpolative decoding is slow and I haven't measured read cost.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.

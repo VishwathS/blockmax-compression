@@ -127,7 +127,7 @@ The job finished in 3 min 0 s with exit code 0. The benchmark took 174.0 s.
 Block data stayed at 2466938763 bytes across all three runs.
 
 ## Decision
-id: 20261216-05
+id: 20261216-06
 decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes, superblocks= equal baseline, hard bound holds; block values -47.0 MB vs bic_vpack32_sbd (half the predicted 86 MB), new smallest at every geometry, size only
+reason: gate PASS, job rc 0, all rows round-trip yes; directory adds exactly 16 x 11,740,764 B at every S plus +7.3/+5.5/+4.0 MB superblocks, all as predicted; first "with aid" total (2.808 GB at 64/1), size only
 claim: provisional
