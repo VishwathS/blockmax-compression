@@ -1,1 +1,4 @@
 date	task_id	branch	commit	method	geometry	dataset	total_bytes	bits_per_posting	roundtrip_all_terms	decode_proxy_ns	notes
+2026-12-15 22:22	20261215-06	exp/20261215-06	f2c9793	pef	32/1	bp_spladev3	3344599022	17.8266	yes	NA	blocks=2640424361;superblocks=704174661;terms=28638;postings=1500950638;wall_s=128.6;bench=bs1_bench;excl_term_dictionary
+2026-12-15 22:22	20261215-06	exp/20261215-06	f2c9793	pef	64/1	bp_spladev3	3152205848	16.8011	yes	NA	blocks=2640424361;superblocks=511781487;terms=28638;postings=1500950638;wall_s=128.6;bench=bs1_bench;excl_term_dictionary
+2026-12-15 22:22	20261215-06	exp/20261215-06	f2c9793	pef	128/1	bp_spladev3	3002384276	16.0026	yes	NA	blocks=2640424361;superblocks=361959915;terms=28638;postings=1500950638;wall_s=128.6;bench=bs1_bench;excl_term_dictionary
