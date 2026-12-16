@@ -40,13 +40,18 @@ width of its largest value.
 | 32/1 | superblock high nibble | 2,922,388,242 | 0.075 x | BS1_1 size model | no |
 | 128/1 | superblock high nibble | 2,858,876,625 | 0.078 x | BS1_1 size model | no |
 
-Bench reference formats (on explore/bs1): `pairs` (plain 5-byte pairs, sanity only) and `pef`. Their full-data
-rows are not in results.tsv yet.
+Bench reference formats (on explore/bs1): `pairs` (plain 5-byte pairs, sanity only, never compared with SIMDBP or
+the model rows) and `pef`. Their full-data rows are not in results.tsv yet (still true after dry run 20261215-05,
+which timed out on purpose and wrote no rows). Status of `pairs`: provisional, no measured full-data row.
 
 ## Open questions (ranked)
 
-1. Do the BS1_1 size models hold as real formats in the frozen bench? Start with `pef` at 32/64/128 (prediction:
+1. Do the BS1_1 size models hold as real formats in the frozen bench? First record a `pairs` row at 64/1 as the
+   baseline any later byte-for-byte check needs (hand check on smoke: total = sum over levels of 4 + 5 x nnz, plus
+   headers, taken from the serialized buffer length). Then `pef` at 32/64/128 (prediction:
    within 0.5 % of 3.344 / 3.152 / 3.002 GB; the serialized row header is 12 bytes instead of 4).
+   Orchestrator still unproven on the leg benchmark -> summary.json -> results.tsv row; a dry run that finishes
+   inside its limit must show it before a real result relies on it.
 2. Superblock high nibble as a real format: does 2.884 GB hold, and can the correction stream be cheaper
    (for example, corrections only where the high nibble is lower than the parent's)?
 3. Can the superblock level be derived from the block level positions instead of stored separately?
@@ -64,3 +69,22 @@ rows are not in results.tsv yet.
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
 - 2026-12-15 21:16 (dry run): task 20261215-05 is a comment-only edit to `pairs` to test the orchestrator.
   Rejected: any real experiment (dry run cycle only checks the plumbing, not research).
+- 2026-12-15 21:22 (dry run): 20261215-05 DROP. Gate passed; the job hit the deliberate 240 s sleep and was stopped
+  at 181 s, so no rows. Learned: timeout and process-group stop work; the results leg is untested. Claim provisional.
+  Prediction (identical to the prior `pairs` row) could not be checked: no prior row exists and none was produced.
+  Mechanism: the test-aid sleep exceeds the 180 s limit by design, not a format fault.
+  Eight questions: (1) neither size nor speed, no measurement; (2) nothing to compare, no SIMDBP or prior row;
+  (3) nothing measured except gate PASS and timeout (orchestrator); (4) no; (5) not applicable; (6) `pairs` is
+  lossless by design, unverified on full data here; (7) no idea tested, plumbing check; (8) simplest explanation
+  of the timeout is the declared sleep, confirmed by the job log line "--sleep-secs 240 (test aid)".
+  Challenges 20261215-05:
+  1. downgraded: the prediction was untestable (results.tsv has only its header; NOTEBOOK says no `pairs` row);
+     planner fault. Claim becomes "no comparison made". Fix queued as open question 1.
+  2. downgraded: this run tested only the timeout/stop path and report copying (job log has one line, no rows).
+     Claim becomes "timeout path works", not "end to end works".
+  3. downgraded: byte accounting of `pairs` is not checked by this run; stays unverified until a smoke hand check
+     (open question 1).
+  4. downgraded: gate PASS is the orchestrator's fact; the 200/0/1 total is the coder's summary, and no full-data
+     round trip was run. No round-trip claim is made.
+  5. answered: no `pairs` number was produced or placed next to the model rows; NOTEBOOK "Current best" is
+     unchanged and `pairs` is labelled sanity only.

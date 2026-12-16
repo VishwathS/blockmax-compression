@@ -45,6 +45,7 @@ wrote no results.tsv rows. Total bytes, bits per posting and round-trip
 status remain unknown for this run, so the prior 64/1 row could not be checked.
 
 ## Decision
-id: none
-decision: none
-reason: none
+id: 20261215-05
+decision: DROP
+reason: job timed out at 181 s (deliberate 240 s test sleep, 180 s limit); no results rows, so no round trip to check
+claim: provisional
