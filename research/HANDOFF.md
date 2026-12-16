@@ -108,7 +108,7 @@ more than offset that increase. Geometry 128/1 had the smallest total.
 All three runs completed with zero round-trip failures.
 
 ## Decision
-id: 20261216-06
+id: 20261216-07
 decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes; directory adds exactly 16 x 11,740,764 B at every S plus +7.3/+5.5/+4.0 MB superblocks, all as predicted; first "with aid" total (2.808 GB at 64/1), size only
+reason: gate PASS, job rc 0, all rows round-trip yes, superblocks equal bic_pfor32_sbd; block values -153.0/-81.6/-26.0 MB vs bic_pfor32_sbd (beyond predicted range at 32/1, 64/1; gains super-additive, mechanism unverified); new smallest bare index, size only, no aid counted
 claim: provisional

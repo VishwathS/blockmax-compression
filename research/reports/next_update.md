@@ -145,6 +145,24 @@ The directory is about 1 bit per posting. It's a simple version (plain 4-byte fi
 sampling it should cut that a lot. This is still sizes only: reading a block now touches a bounded amount, but
 interpolative decoding is slow and I haven't measured read cost.
 
+Last one, and the most interesting so far. I put your residual idea on top of the exceptions version: each doc
+stores (its superblock max minus its value), packed with exactly the same runs-of-32-with-exceptions code.
+Nothing else changed (same doc ids, same superblock maxes, no directory).
+
+| superblock size | residuals + exceptions | vs exceptions on plain values | vs SIMDBP rows |
+|---|---:|---:|---:|
+| 32 docs | 2.57 GB | -153 MB (-5.6 %) | 0.066 x |
+| 64 docs | 2.53 GB | -82 MB (-3.1 %) | 0.068 x |
+| 128 docs | 2.50 GB | -26 MB (-1.0 %) | 0.069 x |
+
+The two tricks help each other. With plain packing, residuals saved 68 / 42 / 19 MB; on top of exceptions they save
+153 / 82 / 26 MB. My guess at why: residuals are mostly 0 or small with a few big ones (a small value under a big
+max), and exceptions are made for exactly that shape, so a run of mostly-zero residuals can drop to 0-2 bits and
+park the big ones as exceptions. Plain values don't have that shape. I haven't counted run widths yet to confirm
+it. The catch is reading: a doc's value now needs its superblock max (and that superblock's position in the list)
+first. A side effect I like: 32-doc superblocks now cost only about 68 MB more than 128-doc ones (it was 195 MB),
+so the tighter bounds are almost free in space. Sizes only, BP order only.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.
