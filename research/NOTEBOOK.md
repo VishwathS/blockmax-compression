@@ -62,3 +62,5 @@ rows are not in results.tsv yet.
 ## Session log
 
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
+- 2026-12-15 (dry run): task 20261215-03 is a comment-only edit to `pairs`, chosen only to test the orchestrator.
+  Rejected: any real new format (not allowed in a dry run; real breadth tests start with the first real night).
