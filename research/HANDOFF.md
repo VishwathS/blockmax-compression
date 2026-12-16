@@ -6,74 +6,73 @@ shown, so keep them at the start of a line. When a new task starts, the orchestr
 `handoffs/<task id>.md` first.
 
 ## Task
-id: 20261215-07
-expected_minutes: 10
-hard_limit_minutes: 30
+id: 20261215-08
+expected_minutes: 15
+hard_limit_minutes: 45
 geometry: 32/1,64/1,128/1
 
-Format to register: `sb_high_nibble` (new file `src/bs1/formats/sb_high_nibble.rs`, plus `pub mod` and an `ALL`
-entry in `src/bs1/formats/mod.rs`). Job: `JOB_CMD="bs1_bench --format sb_high_nibble --sb 32,64,128"`,
-`EXPECTED_MIN=10`.
+Format to register: `simdbp` (new file `src/bs1/formats/simdbp.rs`, plus `pub mod simdbp;` and an `ALL` entry in
+`src/bs1/formats/mod.rs`). Job: `JOB_CMD="bs1_bench --format simdbp --sb 32,64,128"`, `EXPECTED_MIN=15`.
 
-Plain description. Every impact is an 8-bit number; split it into a high half (top 4 bits) and a low half (bottom
-4 bits). Inside one superblock, many documents' high halves might equal the high half of the superblock's maximum,
-which is stored anyway at the superblock level. So the document level stores, per posting, only its low half
-(4 bits) plus one flag bit "my high half differs from my superblock maximum's high half"; for flagged postings
-only, a 4-bit replacement high half follows in a separate stream. Idea: Parker ("high bits at the superblock
-level, low bits at the block level"), related to term impact decomposition (Mackenzie et al. 2022). BS1_1 sized it
-with a model as the smallest layout (2.884 GB at 64/1); this task stores real bytes.
+Plain description. Parker's format, measured instead of modelled. Each level of a term is one dense row: the
+document level has one value per document (8,841,823 values, zero where the term has no posting), the superblock
+level has one value per superblock (ceil(8,841,823 / S) values, zero for empty superblocks). Each row is cut into
+groups of 256 values, and each group is bit-packed at the width of its largest value (an all-zero group has
+width 0 and no payload). This is exactly what the crate's `SimdBp256` codec writes (byte-identical to Parker's
+`compress`, checked against golden vectors). Every number we give Parker is "vs SIMDBP", and so far that number
+is a model (BS1_1); this task turns it into a measured row. Idea: Parker's baseline (not a new method).
 
 Layout (both vectors of `Encoded`):
-- `superblocks`: byte-identical to the `pef` format's superblock level (Partitioned Elias-Fano over nonzero
-  superblock indices, one byte per FULL 8-bit maximum). Reuse pef's code path so the bytes cannot differ.
-- `blocks`: (a) the document positions as a Partitioned Elias-Fano list with the same partitioning as `pef`'s
-  block level but WITHOUT the one-byte values; if `PartitionedEf::to_bytes` cannot omit values, add a
-  positions-only serializer in `src/lab/pef.rs` without changing any existing behaviour or byte (the existing pef
-  tests must still pass, and `pef` bytes must not change); (b) low halves, 4 bits per posting, packed two per
-  byte, byte-rounded per term; (c) flag bits, 1 bit per posting, byte-rounded per term; (d) replacement high
-  halves, 4 bits per flagged posting, byte-rounded per term. Stream lengths follow from the posting count (from
-  the PEF header) and the popcount of (c); store any extra length field only if needed, and count it.
-- Decoding the document level first decodes the superblock level (both vectors are available to every decode
-  call) and uses `max >> 4` of the posting's superblock as the default high half. A superblock whose maximum is
-  below 16 has default high half 0.
+- `blocks`: the bytes `SimdBp256` produces for the dense document-level row of the term (length = `docs`).
+- `superblocks`: the bytes `SimdBp256` produces for the dense superblock row (length = ceil(docs / sb)), where
+  entry i is the largest impact among documents i*sb .. i*sb+sb-1, or 0.
+- Nothing else. Lengths are implied by `docs` and `sb`, which the decoder receives.
 
-Why this task, and the catch it tests. Re-reading BS1_1's model (`examples/bs1.rs:379-388`) shows its 2.884 GB
-stored at the superblock level only the HIGH half of each maximum, and only for maxima >= 16 (282 MB at 64/1),
-not the full maximum. That is lossless only because the full maximum can be recomputed from the document level;
-a search reading superblock bounds would get (high half x 16 + 15), a looser bound. So 2.884 GB was not a fair
-comparison with `pef`, which stores full maxima (512 MB at 64/1). This task measures the honest version, with
-full superblock maxima, so that it is comparable with `pef` and with SIMDBP.
+Implementation note (speed; correctness first). Materializing an 8.8 M-value u16 row per term, three times
+(once per geometry), and decoding it back, is about 0.5 TB of memory traffic per geometry and may take tens of
+minutes. Preferred: write the same bytes group by group from the sparse postings (an empty group = its width-0
+header and no payload; an occupied group = fill a 256-value buffer, call the same kernel), and decode by walking
+the group headers and unpacking only nonzero-width groups. This is allowed ONLY if a unit test proves that the
+bytes equal `SimdBp256`'s own `encode` output on the dense row, for several synthetic terms: empty term, one
+posting, postings in the first and in the last (partial) group, `docs` not a multiple of 256, a value of 255,
+and a few hundred random postings over ~100 k documents; at all of sb = 32, 64, 128. If that is hard to get
+exactly right, fall back to calling `SimdBp256` on the dense row (slower but correct by construction) and say so
+in the report. Do not change `src/simdbp/` or any vendored kernel.
 
-1. Question: with full superblock maxima stored, does replacing each posting's 8-bit value by "low half + flag +
-   replacement high half where needed" make the index smaller than `pef`, and at which superblock sizes?
-2. Hypothesis and mechanism: positions and the superblock level are identical to `pef`, so only the cost of a
-   value changes: 8 bits in `pef` versus 4 + 1 + 4 x (correction rate) here. BS1_1 measured correction rates of
-   61 % / 70 % / 77 % at 32 / 64 / 128 (a posting's high half usually differs from its superblock maximum's,
-   because most postings are well below the maximum). That gives 7.44 / 7.80 / 8.10 bits per value: a small win at
-   32, a smaller one at 64, and a LOSS at 128, where bigger superblocks have higher maxima and more corrections.
-3. Prediction (bytes; block level = BS1_1 model block bytes + 229,104 B of row headers; superblock level = pef's
-   measured superblock bytes exactly; bits per posting = total x 8 / 1,500,950,638):
-   | geometry | blocks | superblocks (exact) | total | bits/posting | vs pef |
+1. Question: what does Parker's SIMDBP format actually occupy at 32/1, 64/1 and 128/1 when stored and
+   round-tripped by the frozen benchmark, and does it equal the BS1_1 model used so far for every "vs SIMDBP"
+   ratio?
+2. Hypothesis and mechanism: the BS1_1 model used the crate's own byte-count functions (`SimdBp256::headers_len`
+   and `group_data_bytes`, examples/bs1.rs:186-191) with the same group rule, so real bytes should equal the model
+   exactly, up to any per-row header the encoder writes that the model left out (expected none; the model's
+   `headers_len(n)` already counts the row headers). SIMDBP is large at block size 1 because only about 18 % of
+   256-document groups contain a posting, and each occupied group pays its full payload at its widest value
+   (typically 32 bytes per group per bit of width, for 1-8 postings), so the document level is ~35 GB whatever S is.
+3. Prediction (BS1_1 model, examples/bs1.rs; total / 1,500,950,638 postings x 8 = bits per posting):
+   | geometry | blocks | superblocks | total | bits/posting | vs pef (measured) |
    |---|---:|---:|---:|---:|---:|
-   | 32/1 | 2.5351 GB | 704,174,661 | 3.239 GB (3.235-3.245) | 17.27 | -105 MB (-3.2 %) |
-   | 64/1 | 2.6021 GB | 511,781,487 | 3.114 GB (3.110-3.120) | 16.60 | -38 MB (-1.2 %) |
-   | 128/1 | 2.6588 GB | 361,959,915 | 3.021 GB (3.017-3.027) | 16.10 | +18 MB (+0.6 %) |
-   Arithmetic for 64/1: positions 2,640,424,361 - 1,500,950,638 = 1,139.47 MB; low halves 1,500.95/2 = 750.48 MB;
-   flags 1,500.95/8 = 187.62 MB; corrections 1,049.08/2 = 524.54 MB (plus per-term rounding);
-   sum 2,602.1 MB; plus 511.78 MB = 3,113.9 MB. Against SIMDBP at 64/1 (BS1_1 model, 37.488 GB): 0.083 x.
-   Round trip yes on every term at all three geometries.
-4. What changes: one new format only. Fixed: the frozen benchmark, the CIFF, the interface, `pef` and every other
-   format, the PEF partitioning.
+   | 32/1 | 35,033,663,968 | 4,156,108,448 | 39,189,772,416 | 208.88 | 11.7 x |
+   | 64/1 | 35,033,663,968 | 2,454,686,464 | 37,488,350,432 | 199.81 | 11.9 x |
+   | 128/1 | 35,033,663,968 | 1,406,459,296 | 36,440,123,264 | 194.22 | 12.1 x |
+   Expected: blocks= identical at all three geometries and equal to the model to the byte; totals within 0.01 %
+   of the model. Then: pef / SIMDBP = 3,152,205,848 / 37,488,350,432 = 0.084 x at 64/1 becomes a measured ratio,
+   and sb_high_nibble at 64/1 = 3,113,918,739 / 37,488,350,432 = 0.083 x.
+4. What changes: one new format only. Fixed: the frozen benchmark, the CIFF, the interface, `src/simdbp/`, every
+   other format.
 5. Measurement: the benchmark's results.tsv rows (total_bytes, blocks=, superblocks=, bits_per_posting, round
-   trip, wall_s). Baselines: `pef` rows of 20261215-06 (measured), SIMDBP (BS1_1 model, labelled as such).
-   decode_proxy_ns is NA: size and correctness only. The report must also give, from the summary JSON or a unit
-   test on a few terms, the number of flagged postings if the benchmark output does not show it.
-6. Success: all rows round-trip "yes", superblocks= equals pef's value exactly at each geometry, totals within
-   the predicted ranges. Failure that teaches: a total near 2.88 GB at 64/1 means something is not stored (check
-   superblock bytes first); a total more than 0.5 % above prediction means extra per-term overhead (report which
-   stream). Stop: if the job fails or a round trip is "no", do not retry tonight; report and move on.
-7. Run time: `pef` took 128.6 s of benchmark wall time (3 min job). This format does a little more work per term
-   (decoding superblocks before blocks, bit unpacking), so expect about 5 min; plan 10 min, hard limit 30 min.
+   trip, wall_s). Compare with the BS1_1 model rows above (checkpoints/BS1_1.md lines 39-41) and with the
+   measured `pef` and `sb_high_nibble` rows. decode_proxy_ns is NA: size and correctness only. Report: the unit
+   test that proves byte identity with `SimdBp256` (name and what it covers), and which path was used (sparse
+   group writer, or dense row).
+6. Success: all rows round-trip "yes"; blocks= equal at all three geometries; totals equal to the model or
+   differing by an amount the report explains (for example a per-row header: 2 levels x 28,638 terms x h bytes).
+   Failure that teaches: a difference that is not a multiple of 28,638 terms means the group rule or the width
+   rule differs from the model (report the first term that differs, from a unit check on a few real-sized
+   synthetic rows). Stop: if the job fails, times out, or a round trip is "no", do not retry tonight; report.
+7. Run time: `pef` took 128.6 s and `sb_high_nibble` 157.5 s of benchmark time for three geometries. With the
+   sparse group writer, about 4-6 min (each occupied group costs a 256-value pack and unpack; about 18 % of
+   34,539 groups per term x 28,638 terms x 3 geometries). With the dense fallback, 15-30 min. Plan 15 min, hard
+   limit 45 min. Memory: under 100 MB RSS (sparse) or about 40 MB per dense row buffer.
 
 ## Report
 id: 20261215-07

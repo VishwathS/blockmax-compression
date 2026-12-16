@@ -167,3 +167,8 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
   7. downgraded: scoped to bp_spladev3, BP order, 8-bit SPLADE v3. Shuffled order would likely raise r.
   8. answered: credited above and in the catalogue (Parker; Mackenzie et al. 2022; PFOR Zukowski et al. 2006;
      OptPFD Yan et al. 2009).
+- 2026-12-15 22:45 task 20261215-08: `simdbp` (Parker's baseline, measured) at 32/1, 64/1, 128/1, as the 22:30 log
+  planned (no step back yet). It is open question 1: every "vs SIMDBP" ratio is a model until this row exists, and
+  Parker compares only against SIMDBP. Prediction: equal to the BS1_1 model to the byte (39.190 / 37.488 / 36.440 GB).
+  Rejected for now: per-partition value bit-packing (open question 5, next, the fair baseline for sb_high_nibble);
+  derived superblock positions (family 7); alternating dense/sparse preprint (family 6, needs reading first).
