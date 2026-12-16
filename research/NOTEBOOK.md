@@ -652,3 +652,9 @@ whichever (1) and (2) leave more uncertain.
      and here; the SIMDBP ratio is context only.
   8. answered: catalogue entry credits PFOR (Zukowski et al. 2006) and NewPFD/OptPFD (Yan, Ding & Suel 2009) and says
      only the application to block maxima at block size 1 is ours.
+- 2026-12-16 01:30 task 20261216-06: `bic_pfor32_sbd_dir` (current best plus an appended, counted, checked directory:
+  16 B per 128-posting block with last doc, byte offset, value bit offset, superblock rank; one u32 per 256 superblock
+  maxima plus m), all three geometries; step back item (2) as written, question 11's "with aid" total. Prediction
+  +187.6 to +188.1 MB blocks (divisible by 16, same at every S) and +7.2 / +5.4 / +4.0 MB superblocks, 64/1 about
+  2,808 MB, a near tie with pef_vpack32_sbd_res without aid. Rejected for now: BIC + residuals (item 3, 13c, next),
+  a sampled or compressed directory (derived by arithmetic from this run's E), pfor 128-value chunks (15b), family 6.
