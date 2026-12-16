@@ -1,0 +1,1 @@
+{"format":"pairs","describe":"Both levels as a count plus plain (4-byte position, 1-byte value) pairs.","task":"20261215-01","commit":"222b7c0","dataset":"smoke4","terms":4,"docs":520,"postings":141,"wall_s":0.0,"rows":[{"geometry":"64/1","total_bytes":792,"block_bytes":721,"superblock_bytes":71,"bits_per_posting":44.9362,"roundtrip_failures":0,"first_failures":[]}]}
