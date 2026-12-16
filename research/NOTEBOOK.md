@@ -67,3 +67,5 @@ research data. It does not belong in this table.
   Rejected for this cycle: `pef` at 32/64/128 (open question 1) and superblock high nibble; both wait for a real night.
 - 2026-12-15 (dry run): 20261215-02 KEEP. Pipeline works end to end (gate, bench, results row, report). No research finding.
   smoke4 `pairs` 64/1 = 792 B = block level (4 counts x 4 B + 141 pairs x 5 B = 721) + superblock level (16 + 11 x 5 = 71): byte accounting matches the layout.
+- 2026-12-15 (dry run end): morning report written. One simulated rate-limit retry, no failures; orchestrator ready for a real night.
+  Next: `pef` at 32/64/128 on full data to check the size models, then superblock high nibble as a real format.
