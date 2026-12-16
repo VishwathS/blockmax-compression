@@ -707,3 +707,7 @@ whichever (1) and (2) leave more uncertain.
   7. downgraded: overflow is impossible on this data (a term has at most 8,841,823 postings, so its value stream is
      under 8.84 M x 20 bits = 177 M bits, far below 2^32), but the encoder uses unchecked `as u32` casts
      (lines 103, 115, 124) and the last entry is not corruption-tested (open question 16d).
+- 2026-12-16 01:40 task 20261216-07 chosen: `bic_pfor32_sbd_res` (residuals vs superblock max, same patched packing,
+  bare), step back item (3) / question 13c as written; predicted -75.0 / -46.9 / -22.5 MB vs bic_pfor32_sbd (central).
+  Rejected: sampled directory (16a, refinement of a just-measured aid, arithmetic already estimates it); separate
+  high/low lists (family 3, BS1_1 model already shows positions paid twice); family 6 (preprint not in repo, Q12).
