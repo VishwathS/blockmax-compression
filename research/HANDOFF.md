@@ -100,7 +100,7 @@ The block stream stayed at 2520359237 bytes across all three geometries.
 No round-trip failures or unfinished runs.
 
 ## Decision
-id: 20261215-09
+id: 20261215-10
 decision: KEEP
-reason: gate PASS, job rc 0, all three rows round-trip yes; new smallest at every geometry (2.875-3.205 GB, -4.2 % vs pef, v = 7.36 bits), no offset directory counted
+reason: gate PASS, job rc 0, all three rows round-trip yes; equal to prediction to the byte, new smallest everywhere (2.768-2.963 GB, -3.7 to -7.5 % vs pef_vpack32), no superblock rank aid counted
 claim: provisional

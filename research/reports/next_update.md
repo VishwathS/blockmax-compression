@@ -52,14 +52,29 @@ big value in a run of 32 sets the width for all of them. Next I want to try pack
 stored separately), which should do better. Sizes only again, and there's no directory to jump into the middle
 of a list yet, which a real search would need.
 
+One more easy one. At block size 1 a superblock has a posting exactly when one of its docs does, so the list of
+which superblocks are occupied can be worked out from the doc ids the block level already stores. I stopped
+storing it and kept only the superblock maxes (same packing as above):
+
+| superblock size | without superblock positions | vs plain packing above |
+|---|---:|---:|
+| 32 docs | 2.96 GB | -242 MB (-7.5 %) |
+| 64 docs | 2.86 GB | -164 MB (-5.4 %) |
+| 128 docs | 2.77 GB | -107 MB (-3.7 %) |
+
+It matched my prediction to the byte, since it just removes a known part. The catch is reading: to find superblock
+j's max you need to know how many occupied superblocks come before j, which now means decoding the term's doc ids
+first. So this is an upper bound on what sharing positions between the levels saves; a small count next to each
+chunk header would fix the lookup, and I still have to measure what that costs.
+
 I also put SIMDBP through the same benchmark, laid out the way your builder does it: one row per term per level,
 one value per doc, 256-value groups. It came out exactly equal to my earlier estimate:
 
 | superblock size | SIMDBP | best so far | ratio |
 |---|---:|---:|---:|
-| 32 docs | 39.19 GB | 3.24 GB | 0.083 x |
-| 64 docs | 37.49 GB | 3.11 GB | 0.083 x |
-| 128 docs | 36.44 GB | 3.00 GB | 0.082 x |
+| 32 docs | 39.19 GB | 2.96 GB | 0.076 x |
+| 64 docs | 37.49 GB | 2.86 GB | 0.076 x |
+| 128 docs | 36.44 GB | 2.77 GB | 0.076 x |
 
 The doc level alone is 35.0 GB, because only about 18 % of the 256-doc groups have any posting and a group with
 one posting still pays for all 256 slots. These are sizes only, and the other formats need more lookups per read,
