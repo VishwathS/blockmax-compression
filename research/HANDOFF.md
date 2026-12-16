@@ -95,7 +95,7 @@ The job finished successfully in 3 min 0 s (exit code 0). The benchmark measured
 Larger superblocks increased block storage, but savings in superblock storage outweighed that increase at both steps. The smallest total was at 128/1. All planned runs completed.
 
 ## Decision
-id: 20261215-06
+id: 20261215-07
 decision: KEEP
-reason: gate PASS, job rc 0, all three rows round-trip yes; bytes equal the BS1_1 model plus 8 B per term per level as predicted
+reason: gate PASS, job rc 0, all three rows round-trip yes, superblock bytes equal pef's; -105/-38/+18 MB vs pef as predicted (within 0.01 %)
 claim: provisional

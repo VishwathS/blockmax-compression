@@ -24,7 +24,7 @@ width of its largest value.
 | Other posting codecs | OptPFD, Simple16, Simple8b, VarintG8IU, Elias-Fano | 128/8: OptPFD 1.587 GB, Simple16 1.675, EF 1.919, G8IU 2.396 (H3) | Size | 400-600 ns/window in the lab | Parker's list | measured at 128/8 only |
 | Residuals vs superblock max | Store superblock max minus value, packed per superblock | 64/1: 3.141 GB (BS1_1 model), saves 10 MB vs PEF | Superblocks whose values are close to their max | Most occupied superblocks hold 1-4 postings, so the width byte per superblock eats the gain | Parker | needs a real format |
 | High/low nibble split | Separate position lists per nonzero nibble | 64/1: 3.851 GB (BS1_1 model) | | Positions are paid twice | paper (Mackenzie et al. 2022) | measured (model), loses |
-| Superblock high nibble | High 4 bits stored once at the superblock, low 4 bits per document, corrections where the high nibble differs | **64/1: 2.884 GB (BS1_1 model), smallest so far**, 70 % of postings need a correction | All geometries | Correction rate grows with superblock size (61 % at 32, 77 % at 128). **Caveat (found 2026-12-15 22:30):** the model's superblock level stores only high halves of maxima >= 16, not full maxima (examples/bs1.rs:379-388); with full maxima as in pef the predicted total is 3.114 GB at 64/1, only -38 MB vs pef | Parker | testing (20261215-07) |
+| Superblock high nibble (`sb_high_nibble`) | Superblock level = pef's (full maxima). Per posting: its low 4 bits, plus a 1-bit flag "my high 4 bits differ from my superblock maximum's high 4 bits"; flagged postings also store their real high 4 bits in a separate stream | **Frozen bench (20261215-07): 32/1 3.239 GB, 64/1 3.114 GB, 128/1 3.021 GB**; vs pef -105.3 / -38.3 / +18.4 MB (-3.15 / -1.21 / +0.61 %). Value cost 7.44 / 7.80 / 8.10 bits vs pef's 8 | Small superblocks (32, 64), where the maximum is closer to typical values | 128/1: 77 % of postings need a correction, so 4 + 1 + 4 x 0.77 > 8 bits. Prediction of the max's high half is wrong most of the time at every size. No rank directory for the correction stream (random access O(position), not counted). Old 2.884 GB model omitted low halves of superblock maxima (examples/bs1.rs:379-388) | Parker; impact decomposition (Mackenzie et al. 2022); exceptions = patched coding (PFOR, Zukowski et al. 2006) | KEEP; understood (size); claim **provisional** (Challenges 20261215-07); beats only raw-byte values, not yet an entropy-aware value baseline |
 | Superblock collapse | Drop a superblock's block maxes when its bound is "tight", use the superblock max | 128/8: -55 to -158 MB (SBC1) | | Tight superblocks are rare; bitmap costs more than mild rules save | Parker | dropped at 128/8 (small) |
 | Relative quantization | Block max as a k-bit fraction of its superblock max (lossy bounds) | 128/8: k=5 -174 MB at A +3.7 %, C +4.2 % (RQ1) | | Fixed read cost (+1.9 % A, +4.0 % C) plus looser bounds steer the approximate search | ours (SBC2) | understood, not adopted; lossy, so outside the BS1 lossless phase |
 | Per-term codec choice | Pick the cheapest codec per term | 128/8: 2.5 GB mix (H4) | | Tag and dispatch cost | Parker | untested at 64/1 |
@@ -36,18 +36,22 @@ width of its largest value.
 | geometry | best layout | total bytes | vs SIMDBP | source | measured by frozen bench? |
 |---|---|---:|---:|---|---|
 | 128/8 | T56 + fdir | 2,644,480,130 | 0.216 x | C2 (also latency-confirmed) | no (hp-lab) |
-| 64/1 | superblock high nibble | 2,884,345,778 | 0.077 x | BS1_1 size model | **no: model, and its superblock level lacks full maxima (not comparable; see catalogue)** |
-| 32/1 | superblock high nibble | 2,922,388,242 | 0.075 x | BS1_1 size model | no |
-| 128/1 | superblock high nibble | 2,858,876,625 | 0.078 x | BS1_1 size model | no |
+Superseded 2026-12-15 22:40: the BS1_1 model rows for "superblock high nibble" (2.884 / 2.922 / 2.859 GB) left
+out the low halves of superblock maxima, so they were never comparable. Removed from this table; the measured
+version is below.
 
-Best MEASURED by the frozen bench (status: provisional). "vs SIMDBP" divides by a SIMDBP size MODEL (BS1_1);
-SIMDBP has no measured row at block size 1 yet.
+Best MEASURED by the frozen bench (status: provisional). "vs SIMDBP (model)" divides by a SIMDBP size MODEL
+(BS1_1); SIMDBP has no measured row at block size 1 yet.
 
-| geometry | layout | total bytes | vs SIMDBP (model) | results.tsv row |
-|---|---|---:|---:|---|
-| 32/1 | pef (lab PEF) | 3,344,599,022 | model not recorded here | 20261215-06 |
-| 64/1 | pef (lab PEF) | 3,152,205,848 | 3.152 / 37.488 = 0.084 x | 20261215-06 |
-| 128/1 | pef (lab PEF) | 3,002,384,276 | model not recorded here | 20261215-06 |
+| geometry | layout | total bytes | vs SIMDBP (model) | vs pef | results.tsv row |
+|---|---|---:|---:|---:|---|
+| 32/1 | sb_high_nibble | 3,239,309,726 | model not recorded here | -105.3 MB (-3.15 %) | 20261215-07 |
+| 64/1 | sb_high_nibble | 3,113,918,739 | 3.114 / 37.488 = 0.083 x (model) | -38.3 MB (-1.21 %) | 20261215-07 |
+| 128/1 | pef (lab PEF) | 3,002,384,276 | model not recorded here | 0 (sb_high_nibble is +18.4 MB) | 20261215-06 |
+
+Smallest measured index overall: pef at 128/1. sb_high_nibble is best only at 32/1 and 64/1, provisionally (its
+size excludes any rank directory a search would need for the correction stream, and it is compared with raw-byte
+values only).
 
 Size only, bp_spladev3 in BP order. Smallest in bytes says nothing about search cost: larger superblocks give looser
 bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
@@ -57,15 +61,19 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
 1. A measured SIMDBP row at 32/1, 64/1, 128/1 in the frozen bench (a `simdbp` format behind the interface, reusing
    the crate's byte-identical encoder). Every "vs SIMDBP" number is a model until then (objection 2 of 20261215-06).
    The BS1_1 PEF model is answered: real bytes = model + 8 B per term per level.
-2. Superblock high nibble as a real format (task 20261215-07, full superblock maxima): predicted 3.239 / 3.114 /
-   3.021 GB at 32/64/128, i.e. -105 / -38 / +18 MB vs pef. If it holds, the 2.884 GB model "best" was mostly the
-   missing low halves of superblock maxima. Follow-up: can the correction stream be cheaper (a default high half
-   chosen per superblock to minimise corrections, instead of the maximum's)?
+2. Answered (20261215-07): superblock high nibble measured 3.239 / 3.114 / 3.021 GB, within 0.01 % of prediction;
+   the 2.884 GB model "best" was the missing low halves of superblock maxima. Its 1-3 % gain over pef is against
+   raw-byte values. Fair next test: an entropy-aware value baseline (question 5), because a prediction that is
+   wrong 61-77 % of the time is weak; if per-partition packing beats 7.44-7.80 bits, the superblock prediction adds
+   nothing. Variants (default high half per superblock chosen to minimise corrections; rank directory cost) only
+   after that.
 3. Can the superblock level be derived from the block level positions instead of stored separately? Upper bound on
    the gain: the superblock positions inside pef's 362-704 MB superblock level. A fair reference for this family is
    pef with superblock maxima only (positions derived), not pef as is.
 4. Per-term choice between PEF and a group layout: where is the crossover by list length?
-5. Values: bit-pack values per partition at the partition's max width instead of one byte each.
+5. Values: bit-pack values per partition at the partition's max width instead of one byte each. Now also the fair
+   baseline for sb_high_nibble (objection 4 of 20261215-07); a cheap first step is the per-term empirical entropy
+   of values as a lower bound.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
 8. (Morning question) program.md asks for reference rows for both `pairs` and `pef`, but each job runs one format
@@ -120,3 +128,42 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
   prediction is 3.114 GB at 64/1 (-38 MB vs pef) and a loss at 128/1. Rejected for now: a measured `simdbp` row
   (open question 1; next task 08, the model uses the crate's exact SIMDBP byte functions so little uncertainty),
   derived superblock positions (family 7) and per-partition value packing (both after this, to keep one change).
+- 2026-12-15 22:40 result 20261215-07, KEEP, claim provisional: sb_high_nibble 3.239 / 3.114 / 3.021 GB at 32/64/128,
+  all terms round-trip, superblocks= equal to pef's exactly; vs pef -105 / -38 / +18 MB, matching the prediction
+  to within 0.01 %. Mechanism: positions and the superblock level are pef's, so only value cost changes: 4 + 1 + 4r
+  bits, with r the share of postings whose high half differs from the superblock maximum's. Derived from the stream
+  sizes (estimated, see challenge 2): r = 61.0 / 69.9 / 77.4 %, value cost 7.44 / 7.80 / 8.10 bits vs 8. Bigger
+  superblocks have higher maxima, so the prediction fails more often, and the loss of the cheaper superblock level
+  is partly given back.
+  Eight questions: (1) size only. (2) vs SIMDBP 64/1 0.083 x (model); vs current best pef -1.21 % at 64/1, -3.15 %
+  at 32/1, +0.61 % at 128/1. (3) totals measured; r and flag counts estimated from stream arithmetic; SIMDBP is a
+  model. (4) size does not depend on k, beta, mu, gamma; depends on geometry (r grows with S), dataset, BP order,
+  8-bit quantization. (5) doubtful as is: a value read needs the superblock maximum and the rank of its flag among
+  all earlier flags in the term; with no rank directory that is a scan, and a directory adds uncounted bytes.
+  (6) lossless over nonzero postings. (7) Parker's idea; impact decomposition (Mackenzie et al. 2022) and patched
+  coding with exceptions (PFOR, Zukowski et al. 2006; OptPFD, Yan et al. 2009) applied to block-max values.
+  (8) a missing stream would show as a total far below prediction (2.88 GB); the total matches the full-maxima
+  prediction and every term decodes from the stored bytes, so no missing bytes; the gain is small and could be
+  any value-entropy gain, not the superblock prediction (challenge 4).
+  Challenges 20261215-07:
+  1. answered: no improvement on the overall best. vs pef: 32/1 -105,289,296 B (-3.15 %), 64/1 -38,287,109 B
+     (-1.21 %), 128/1 +18,381,486 B (+0.61 %) (results.tsv rows 2-7). pef at 128/1 (3,002,384,276 B) stays the
+     smallest measured index; "Current best" lists sb_high_nibble at 32/1 and 64/1 only, provisional.
+  2. downgraded: flag counts are not reported by the bench; estimated from summary.json stream totals: block bytes
+     minus pef positions (2,640,424,361 - 1,500,950,638 = 1,139,473,723 B) minus low halves (n/2 = 750.48 MB) minus
+     flags (n/8 = 187.62 MB) leaves 457.6 / 524.6 / 581.2 MB of corrections, i.e. about 915 M / 1,049 M / 1,162 M
+     flagged postings (61.0 / 69.9 / 77.4 %), within ~57 KB of per-term rounding. Consistent with BS1_1, but not an
+     independent count. The report omitted it, against step 5 of the task.
+  3. downgraded: the claim is "smaller in bytes at 32/1 and 64/1 without any rank directory". Random access to the
+     correction stream is O(position) as stored; a per-partition rank sample would add uncounted bytes (partition
+     count not reported, so the cost is unknown) and could erase the 38 MB margin at 64/1. Not usable-in-search.
+  4. downgraded: the baseline stores values as raw bytes. The gain is "vs raw-byte values"; whether the superblock
+     prediction beats a plain entropy-aware value coding is untested (open question 5, next candidate).
+  5. answered: model rows for the high-nibble layout removed from "Current best" with a superseded note; the 64/1
+     SIMDBP ratio labelled "(model)" (NOTEBOOK "Current best per geometry").
+  6. downgraded: superblocks= at 0471966 equals pef's at f2c9793 exactly at all three geometries (results.tsv rows
+     2-7), so the refactored superblock path writes the same totals; the pef block level was not re-run at 0471966,
+     only covered by the gate's unit tests (PASS). Totals identical is not byte identity.
+  7. downgraded: scoped to bp_spladev3, BP order, 8-bit SPLADE v3. Shuffled order would likely raise r.
+  8. answered: credited above and in the catalogue (Parker; Mackenzie et al. 2022; PFOR Zukowski et al. 2006;
+     OptPFD Yan et al. 2009).
