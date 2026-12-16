@@ -355,6 +355,12 @@ impl PartitionedEf {
     /// (rank[0] is always 0), `off[P] u32`, `kind[P] u8`, the bit stream rounded up to
     /// whole bytes, and one byte per value. `n` is not stored (the caller knows it).
     pub fn to_bytes(row: &PefRow, out: &mut Vec<u8>) {
+        Self::positions_to_bytes(row, out);
+        out.extend_from_slice(&row.values);
+    }
+
+    /// Writes the exact PEF prefix, including the posting count but omitting values.
+    pub(crate) fn positions_to_bytes(row: &PefRow, out: &mut Vec<u8>) {
         let p = row.upper.len();
         for x in [p, row.values.len(), row.stored_bits] {
             out.extend_from_slice(&u32::try_from(x).expect("fits u32").to_le_bytes());
@@ -372,11 +378,25 @@ impl PartitionedEf {
                 .flat_map(|w| w.to_le_bytes())
                 .take(bit_bytes),
         );
-        out.extend_from_slice(&row.values);
     }
 
     /// Inverse of [`Self::to_bytes`]. Returns the row and the number of bytes consumed.
     pub fn from_bytes(n: usize, bytes: &[u8]) -> (PefRow, usize) {
+        let (mut row, at, nv) = Self::read_prefix(n, bytes);
+        row.values = bytes[at..at + nv].to_vec();
+        (row, at + nv)
+    }
+
+    /// Decodes a positions-only prefix and returns the remaining value streams.
+    pub(crate) fn positions_from_bytes(n: usize, bytes: &[u8]) -> (Vec<u32>, &[u8]) {
+        let (row, at, nv) = Self::read_prefix(n, bytes);
+        let mut positions = Vec::with_capacity(nv);
+        Self::visit_positions(&row, |p, _| positions.push(p));
+        assert_eq!(positions.len(), nv);
+        (positions, &bytes[at..])
+    }
+
+    fn read_prefix(n: usize, bytes: &[u8]) -> (PefRow, usize, usize) {
         let mut at = 0;
         let u32_at = |at: &mut usize| {
             let v = u32::from_le_bytes(bytes[*at..*at + 4].try_into().unwrap());
@@ -398,8 +418,7 @@ impl PartitionedEf {
             bits[i / 8] |= u64::from(b) << (8 * (i % 8));
         }
         at += bit_bytes;
-        let values = bytes[at..at + nv].to_vec();
-        at += nv;
+
         let row = PefRow {
             n,
             upper,
@@ -408,19 +427,21 @@ impl PartitionedEf {
             kind,
             bits,
             stored_bits,
-            values,
+            values: Vec::new(),
         };
-        (row, at)
+        (row, at, nv)
     }
 
     /// Visits the stored positions and values without allocating a dense row.
     pub fn visit_postings(row: &PefRow, mut emit: impl FnMut(u32, u8)) {
+        Self::visit_positions(row, |p, i| emit(p, row.values[i]));
+    }
+
+    fn visit_positions(row: &PefRow, mut emit: impl FnMut(u32, usize)) {
         for k in 0..row.upper.len() {
             let base = Self::base(row, k);
             let len = row.upper[k] as usize - base + 1;
-            Self::scan(row, k, 0, len, |x, i| {
-                emit((base + x) as u32, row.values[i])
-            });
+            Self::scan(row, k, 0, len, |x, i| emit((base + x) as u32, i));
         }
     }
 }

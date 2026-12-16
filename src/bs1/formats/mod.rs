@@ -11,9 +11,10 @@ use super::Bs1Format;
 
 pub mod pairs;
 pub mod pef;
+pub mod sb_high_nibble;
 
 /// Every registered format. Names must be unique.
-pub const ALL: &[&dyn Bs1Format] = &[&pairs::Pairs, &pef::PefBoth];
+pub const ALL: &[&dyn Bs1Format] = &[&pairs::Pairs, &pef::PefBoth, &sb_high_nibble::SbHighNibble];
 
 /// Looks a format up by name.
 pub fn by_name(name: &str) -> Option<&'static dyn Bs1Format> {
