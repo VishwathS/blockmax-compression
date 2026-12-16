@@ -18,13 +18,13 @@ width of its largest value.
 | family | plain description | best measured result | wins where | loses where, why | idea from | status |
 |---|---|---|---|---|---|---|
 | SIMDBP | Parker's format: bit-pack every 256-value group at its max width | 128/8: 12.215 GB. 64/1: 37.488 GB (BS1_1, model) | Fast in his search | At block size 1 most groups hold a few nonzeros among 256 slots, so it stores mostly zeros | Parker | baseline |
-| Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood |
-| Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | understood (size), untested in search |
+| Dense/sparse hybrid T32/T56 + fdir | Sparse groups as pairs, dense groups bit-packed, fixed directory | 128/8: **2.644 GB, A +0.79 %, B -1.39 %** separate processes (C2, current 128/8 best, T56). 64/1: 6.939 GB (BS1_1) | 128/8, where most groups are occupied | At 64/1 only 18 % of document-level groups are occupied, but every group pays directory bytes (2.1 GB of 6.2 GB) | Parker's hybrid, tuned by us (loop) | understood at 128/8; 64/1 provisional (model) |
+| Hybrid + compact directory | T56 groups, directory only for occupied groups (bitmap + rank, or Elias-Fano) | 64/1: 4.524 GB (EF), 4.529 GB (bitmap) (BS1_2) | Cuts 34.8 % vs fdir at the same payload | Payload (3.08 GB on documents) now dominates; a hit needs 6+ lookups vs 2 | ours | provisional (size model, not frozen bench), untested in search |
 | Partitioned Elias-Fano (PEF) | Positions in Elias-Fano partitions, one byte per value | 128/8: 1.612 GB (H3, slow in lab: 90 ns/window). 64/1: 3.152 GB (BS1_1 model) | Sparse rows, any geometry | Values stay 8 bits; lab window decode ~8x slower than SIMDBP+window | paper (Ottaviano & Venturini 2014) | reference format `pef` in the bench |
 | Other posting codecs | OptPFD, Simple16, Simple8b, VarintG8IU, Elias-Fano | 128/8: OptPFD 1.587 GB, Simple16 1.675, EF 1.919, G8IU 2.396 (H3) | Size | 400-600 ns/window in the lab | Parker's list | measured at 128/8 only |
 | Residuals vs superblock max | Store superblock max minus value, packed per superblock | 64/1: 3.141 GB (BS1_1 model), saves 10 MB vs PEF | Superblocks whose values are close to their max | Most occupied superblocks hold 1-4 postings, so the width byte per superblock eats the gain | Parker | needs a real format |
 | High/low nibble split | Separate position lists per nonzero nibble | 64/1: 3.851 GB (BS1_1 model) | | Positions are paid twice | paper (Mackenzie et al. 2022) | measured (model), loses |
-| Superblock high nibble | High 4 bits stored once at the superblock, low 4 bits per document, corrections where the high nibble differs | **64/1: 2.884 GB (BS1_1 model), smallest so far**, 70 % of postings need a correction | All geometries | Correction rate grows with superblock size (61 % at 32, 77 % at 128) | Parker | needs a real format |
+| Superblock high nibble | High 4 bits stored once at the superblock, low 4 bits per document, corrections where the high nibble differs | **64/1: 2.884 GB (BS1_1 model), smallest so far (provisional)**, 70 % of postings need a correction | All geometries | Correction rate grows with superblock size (61 % at 32, 77 % at 128) | Parker | needs a real format |
 | Superblock collapse | Drop a superblock's block maxes when its bound is "tight", use the superblock max | 128/8: -55 to -158 MB (SBC1) | | Tight superblocks are rare; bitmap costs more than mild rules save | Parker | dropped at 128/8 (small) |
 | Relative quantization | Block max as a k-bit fraction of its superblock max (lossy bounds) | 128/8: k=5 -174 MB at A +3.7 %, C +4.2 % (RQ1) | | Fixed read cost (+1.9 % A, +4.0 % C) plus looser bounds steer the approximate search | ours (SBC2) | understood, not adopted; lossy, so outside the BS1 lossless phase |
 | Per-term codec choice | Pick the cheapest codec per term | 128/8: 2.5 GB mix (H4) | | Tag and dispatch cost | Parker | untested at 64/1 |
@@ -59,6 +59,31 @@ which timed out on purpose and wrote no rows). Status of `pairs`: provisional, n
 5. Values: bit-pack values per partition at the partition's max width instead of one byte each.
 6. Alternating dense/sparse preprint: read and map onto the interface.
 7. Which of these layouts are cheap to read? Blocked until the access simulator exists (supervised).
+
+MORNING QUESTION (step back 2026-12-15): should program.md say that the first real night starts with reference
+rows (`pef` at 64/1, then `pairs`) before any new format, so every later number has a frozen-bench anchor?
+Default applied until answered: yes, in that order, program.md itself unchanged. Second question: parker_emails.md
+holds only the template, so his wording cannot be checked; please paste the emails. Default: use program.md.
+
+## Step back 2026-12-15 (budget nearly used up: dry run complete)
+
+- Learned: nothing about compression. The only task (20261215-05, dry run) showed that the orchestrator's timeout
+  and process-group stop work; it wrote no results rows. results.tsv is still empty, so every size in this notebook
+  (for example the superblock high nibble at 2.884 GB, 0.077 x SIMDBP's 37.488 GB at 64/1) is a BS1_1 size model,
+  not a frozen-bench measurement. The leg benchmark -> summary.json -> results.tsv row is unproven.
+- Drifting? No, too early: no family has had even one frozen-bench test. Untested as real formats: all eight
+  families. Never tested at all, even as a model: alternating dense/sparse blocks (arXiv 2611.28555), position
+  sharing between levels (family 7), per-term codec choice at 64/1, bit-packed values per partition, LACONIC.
+- Biggest unknown: whether the model sizes survive as real stored bytes with a full round trip (the models
+  round-tripped 63 sampled terms). Every ranking depends on it. Not yet worked on; the dry run could not reach it.
+- Parker would say: "So what did you learn?" He would ask whether the 2.9 GB figures are real bytes, how they
+  compare with his SIMDBP and with his own ~5.5-6 GB estimate, and why the dense/sparse preprint is still unread.
+- program.md: one proposed change (reference rows first), written as a morning question above.
+- Claims downgraded to provisional: the catalogue statuses "understood" for the hybrid and compact-directory rows
+  and "smallest so far" for the superblock high nibble rest on size models nobody has challenged.
+- Next tasks: (1) `pef` at 64/1 in the frozen bench, prediction 3.152 GB within 0.5 %, which also proves the
+  results leg; (2) superblock high nibble as a real format, the smallest model and Parker's idea; (3) a reading
+  task mapping the dense/sparse preprint onto `Bs1Format`, the one family with no number at all (breadth).
 
 ## Backburner
 
