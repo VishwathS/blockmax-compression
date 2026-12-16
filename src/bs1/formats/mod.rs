@@ -16,6 +16,7 @@ pub mod pef_vpack32_sbd;
 pub mod pef_vpack32_sbd_res;
 pub mod sb_high_nibble;
 pub mod simdbp;
+pub mod t56_bitmap;
 
 /// Every registered format. Names must be unique.
 pub const ALL: &[&dyn Bs1Format] = &[
@@ -26,6 +27,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &pef_vpack32_sbd_res::PefVpack32SbdRes,
     &sb_high_nibble::SbHighNibble,
     &simdbp::Simdbp,
+    &t56_bitmap::T56Bitmap,
 ];
 
 /// Looks a format up by name.
