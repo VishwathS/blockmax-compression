@@ -3,3 +3,4 @@ date	question	decision	reason
 2026-12-15	Latency budget	<= +10% at configs A and C; B retired	Parker
 2026-12-15	KEEP rule	Merge every format that passes the full round trip and tests	Keep working code in the catalogue; best per geometry tracked separately
 2026-12-15	decode_proxy_ns	NA until a query-driven access simulator exists (supervised session)	Lab speed misled the project twice
+2026-12-15	20261215-03 (dry run: comment-only edit to pairs, 64/1)	DROP	Job timed out at 180 s (deliberate --sleep-secs 240 test aid); no results rows, round trip unverified

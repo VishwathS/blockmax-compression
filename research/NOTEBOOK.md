@@ -64,3 +64,5 @@ rows are not in results.tsv yet.
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
 - 2026-12-15 (dry run): task 20261215-03 is a comment-only edit to `pairs`, chosen only to test the orchestrator.
   Rejected: any real new format (not allowed in a dry run; real breadth tests start with the first real night).
+- 2026-12-15 (dry run): 20261215-03 DROP. Gate passed (200 tests), but the job ran the test aid `--sleep-secs 240`
+  and was stopped at the 180 s limit, so no rows; the timeout path of the orchestrator works. Nothing learned about formats.
