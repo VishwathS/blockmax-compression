@@ -1,3 +1,4 @@
+// Reference format: (position, value) pairs per block; see mod.rs.
 //! Reference format `pairs`: the simplest possible layout, used as a sanity baseline.
 //! Each level is a u32 count followed by (u32 position, u8 value) per nonzero entry.
 
