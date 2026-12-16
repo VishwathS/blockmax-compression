@@ -31,7 +31,7 @@ fn header(chunk: &[Posting]) -> u8 {
     best
 }
 
-fn write_values(list: &[Posting], out: &mut Vec<u8>) {
+pub(super) fn write_values(list: &[Posting], out: &mut Vec<u8>) {
     let start = out.len();
     out.resize(start + list.chunks(CHUNK).len(), 0);
     out.reserve(list.len());
@@ -69,6 +69,24 @@ fn write_values(list: &[Posting], out: &mut Vec<u8>) {
     }
 }
 
+pub(super) fn read_values(docs: &[u32], values: &[u8]) -> Vec<Posting> {
+    let (headers, payload) = values.split_at(docs.len().div_ceil(CHUNK));
+    let mut bits = Reader::new(payload);
+    let mut out = Vec::with_capacity(docs.len());
+    for (&h, chunk) in headers.iter().zip(docs.chunks(CHUNK)) {
+        let start = out.len();
+        let b = usize::from(h & 15);
+        for &doc in chunk {
+            out.push((doc, bits.read(b) as u8));
+        }
+        for _ in 0..(h >> 4) {
+            let j = bits.read(5) as usize;
+            out[start + j].1 |= (bits.read(8 - b) << b) as u8;
+        }
+    }
+    out
+}
+
 impl Bs1Format for BicPfor32Sbd {
     fn name(&self) -> &'static str {
         "bic_pfor32_sbd"
@@ -91,21 +109,7 @@ impl Bs1Format for BicPfor32Sbd {
 
     fn decode_blocks(&self, _docs: u32, _sb: u32, enc: &Encoded) -> Vec<Posting> {
         let (docs, values) = positions(&enc.blocks);
-        let (headers, payload) = values.split_at(docs.len().div_ceil(CHUNK));
-        let mut bits = Reader::new(payload);
-        let mut out = Vec::with_capacity(docs.len());
-        for (&h, chunk) in headers.iter().zip(docs.chunks(CHUNK)) {
-            let start = out.len();
-            let b = usize::from(h & 15);
-            for &doc in chunk {
-                out.push((doc, bits.read(b) as u8));
-            }
-            for _ in 0..(h >> 4) {
-                let j = bits.read(5) as usize;
-                out[start + j].1 |= (bits.read(8 - b) << b) as u8;
-            }
-        }
-        out
+        read_values(&docs, values)
     }
 
     fn decode_superblocks(&self, docs: u32, sb: u32, enc: &Encoded) -> Vec<Posting> {
