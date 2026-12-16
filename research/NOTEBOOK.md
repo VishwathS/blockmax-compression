@@ -66,3 +66,5 @@ rows are not in results.tsv yet.
   Rejected: any real new format (not allowed in a dry run; real breadth tests start with the first real night).
 - 2026-12-15 (dry run): 20261215-03 DROP. Gate passed (200 tests), but the job ran the test aid `--sleep-secs 240`
   and was stopped at the 180 s limit, so no rows; the timeout path of the orchestrator works. Nothing learned about formats.
+- 2026-12-15 (dry run end): full cycle ran (rate-limit retry, gate, timeout stop, review, push); one planner Bash
+  read refused. Morning report written; next night starts with `pef` at 32/64/128 in the frozen bench.
