@@ -594,3 +594,9 @@ whichever (1) and (2) leave more uncertain.
   7. downgraded: scoped to bp_spladev3, BP order, 32/64/128 with block size 1; shuffled order untested.
   8. answered: credits added to the catalogue entry (Parker; Pibiri & Venturini 2021; Ottaviano & Venturini 2014;
      components Moffat & Stuiver 2000 and PEF).
+- 2026-12-16 01:20 task 20261216-05: `bic_pfor32_sbd` (current best with block values in patched packing: per 32-value
+  chunk a width b plus up to 15 exceptions, each a 5-bit index and the missing high bits; family 1 on values, the
+  largest component), all three geometries; step back (after 9 tasks) item (1) as written, 20261216-04 gives no reason
+  to deviate. Prediction v 6.9 bits (6.4-7.4) vs 7.36, about -86 MB. Rejected for now: counted access aid (item 2,
+  next), BIC + residuals (item 3, 13c; an estimate already exists), optimally partitioned PEF (13a), family 6 (preprint
+  missing, question 12).
