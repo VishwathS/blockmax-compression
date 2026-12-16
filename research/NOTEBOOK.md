@@ -239,3 +239,8 @@ whichever (1) and (2) leave more uncertain.
   6. downgraded: scoped to bp_spladev3, BP order, 8-bit SPLADE v3; occupancy (~18 %) is a BP-order property.
   7. answered: test is `sparse_matches_dense_simdbp256` (coverage in item 3), path is the sparse group writer
      (simdbp.rs:44-75 encode, 77-100 decode walks headers and unpacks nonzero-width groups only).
+- 2026-12-15 22:50 task 20261215-09: `pef_vpack32` (pef positions; values in 32-value chunks packed at the chunk's
+  max width, 4-bit width each), all three geometries; follows step back next task (1) (values are 48 % of the index
+  and the fair baseline for sb_high_nibble). Global histogram alone predicts ~7.8 bits (no gain); a gain measures
+  local value correlation. Prediction 7.2 bits (6.6-7.9), 64/1 ~2.99 GB. Rejected for now: derived superblock
+  positions (family 7, next), residuals / hybrid T56 + compact directory as real formats (families 2, 4, after).
