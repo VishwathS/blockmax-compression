@@ -159,9 +159,19 @@ batches; "separate-process" = each variant its own `search` run.
 - **Reasoning:** an unattended loop with an agent writing both the format and the measurement could
   (accidentally) make a format look smaller by not counting bytes or not checking all terms. Freezing the
   measurement, the interface and the generic tests, and having the script write the row, removes that. Speed is
-  excluded because lab speed misled this project twice: K2's replay under-predicted the real cursor cost about
-  8x at B (K3 finding 4) and also mis-ranked window extract vs group decode; and the planner's notes cite a second
-  case with random access order. A decode timing without a realistic access pattern would steer the search.
+  excluded because lab speed misled this project twice:
+  1. **Random-window lab ranking flipped end to end** (F3 / iterations F-I, then J1/J3 and K5). The codec lab timed
+     uncached decodes of random 16-document windows and ranked the Idx8 hybrid ahead of SIMDBP. In search (J1) the
+     hybrid was +4.49 % at A and **+117.7 % at config B** (beta 1, mu 1); K5 lists it as +118.5 %. Search reads
+     sorted, clustered windows per term (89.8 % of B reads hit the term's current 256-value group, 9.78 windows per
+     group visit), where SIMDBP's cached group unpack wins; the random lab bench had 0.02 % of reads in the current
+     group. K5's "which F-I lab conclusions survived" table shows several more flips (Idx8 vs ParkerHybridRepro,
+     the empty-window mask, prefetch).
+  2. **The K2 replay under-predicted real cost about 8x.** Rebuilt with the real access order, the replay put the
+     Idx8 group-mode cost at about +1 ms per query at B; the real cursor cost +8.5 ms (K3 finding 4). At A it
+     predicted ~+45 us and search showed ~+95 us. It calibrated the decode kernels but not the cost of the hp-lab
+     cursor and loop around them, and it also mis-ranked window extract against group decode.
+  A decode timing without a realistic access pattern and the real loop around it would steer the search.
 - **Rejected:** the BS1_1 / BS1_2 size models in `examples/bs1.rs` (they model bytes rather than storing them, and
   round-tripped only 63 sampled terms; expect small differences, for example a 12-byte vs 4-byte PEF row header);
   letting the coder report its own sizes; a lab decode-time proxy overnight; index builds or search runs overnight

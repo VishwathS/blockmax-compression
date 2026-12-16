@@ -33,6 +33,9 @@ tables (for example a 12-byte instead of 4-byte PEF row header).
 
 ## Phase now: offline formats (unattended loop)
 
+**First task of the next night:** run bs1_bench for the reference formats `pairs` and `pef` at 32/1, 64/1 and
+128/1 to create baseline rows in results.tsv. All later results are compared against these and against SIMDBP.
+
 Goal: understand which representations save space at block size 1 and why. Breadth before depth: every method
 family below gets one fair test before any family gets a third refinement round.
 
