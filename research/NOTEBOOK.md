@@ -67,3 +67,5 @@ byte accounting against the format's formula and says nothing about size on real
   Rejected: any real format (residuals, high/low bit split), because the dry run must not depend on research code.
 - 2026-12-15 (dry run): 20261215-01 KEEP. Orchestrator path works end to end (gate pass, job 10 s, rc 0). On smoke4
   `pairs` = 792 B, exactly the formula: blocks 4x4 + 141x5 = 721, superblocks 4x4 + 11x5 = 71. Not research data.
+- 2026-12-15 (dry run end): morning report written. One usage-limit retry (60 s); job start logged `pgid ?`, so
+  PGID capture should be fixed before a real night. Next: `pef` on full data at 64/1, 32/1, 128/1.
