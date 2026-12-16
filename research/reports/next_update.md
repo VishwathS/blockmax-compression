@@ -109,6 +109,13 @@ Doc ids go from about 6.1 to 5.0 bits each. Two caveats: my Elias-Fano is a simp
 gap might just be my version being weak, and interpolative decoding is known to be slow. There's also no
 directory yet, so reading a superblock max means decoding the whole term's doc ids first. Sizes only.
 
+I also tried your per-list codec choice: for each term, encode it in every format above and keep whichever is
+smallest, plus a 1-byte tag. It saved basically nothing: 0.5 MB at 32, 0.15 MB at 64 and 0.03 MB at 128, out of
+about 2.6 GB. So with these formats every term prefers the same one (interpolative doc ids), and the residual trick
+never wins a whole term by itself. The way to get both gains is to put residual values and interpolative doc ids in
+one format, which is next. This doesn't rule out choosing between really different codecs, only between my
+variants, which mostly differ in one part.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
 dense SIMDBP rows at block size 1.

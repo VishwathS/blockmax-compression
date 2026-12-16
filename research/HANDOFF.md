@@ -106,7 +106,7 @@ The job finished with exit code 0 after 12 min 0 s. The benchmark measured 677.2
 From 32/1 to 128/1, block storage grew by 464,229 bytes while superblock storage shrank by 195,142,201 bytes. All geometries completed with zero round-trip failures. No work remains for this run.
 
 ## Decision
-id: 20261216-03
+id: 20261216-04
 decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes, superblocks equal pef_vpack32_sbd to the byte; positions 5.04 vs 6.07 bits (lab PEF), new smallest at every geometry, size only, no directory counted
+reason: gate PASS, job rc 0, all rows round-trip yes, hard bound holds; negative result: only -0.49 / -0.15 / -0.03 MB vs bic_vpack32_sbd (a tie, prediction failed), bic_vpack32_sbd stays current best
 claim: provisional

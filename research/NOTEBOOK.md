@@ -30,7 +30,7 @@ width of its largest value.
 | Block positions in binary interpolative coding (`bic_vpack32_sbd`) | Same as `pef_vpack32_sbd` except the block-level document positions: each term's postings are cut into blocks of 128; each block stores two varints (its last document as a gap, and its payload length so a reader can skip it) and then binary interpolative coding of the other documents: write the middle document using only as many bits as the still-possible range needs, then recurse into each half with the narrowed range, so a run of consecutive documents costs 0 bits | **Frozen bench (20261216-03): 32/1 2.769 GB, 64/1 2.662 GB, 128/1 2.574 GB**; block level 2.326 GB at every S, superblocks= equal to pef_vpack32_sbd to the byte. Positions 945.2 MB = 5.04 bits per posting (estimated by subtraction) vs 6.07 for lab PEF (-194.2 MB, -17.0 %). vs pef_vpack32_sbd -194.2 MB at every S; vs pef_vpack32_sbd_res -126.2 / -152.4 / -175.4 MB; vs dense SIMDBP 0.0707 / 0.0710 / 0.0706 x | BP-clustered lists: dense runs cost 0 bits, and the coder adapts at every element instead of per 32-1024-element partition | Speed: recursive, branchy, one dependent bit read per element; no directory (finding a block means summing earlier headers); a superblock maximum read needs a full BIC decode of the term's positions to get the superblock's rank. Header and padding share not measured (estimated about 0.2-0.25 bits) | paper (Moffat & Stuiver 2000); in 128-element blocks it is PISA's `block_interpolative` codec (Ottaviano, Tonellotto, Venturini; evaluated in Pibiri & Venturini 2021); a known codec applied to block-max positions at block size 1 | KEEP; size measured; claim **provisional** (Challenges 20261216-03); gain is "vs lab PEF" only; smallest measured index at every geometry, size only, no access aid counted |
 | Superblock collapse | Drop a superblock's block maxes when its bound is "tight", use the superblock max | 128/8: -55 to -158 MB (SBC1) | | Tight superblocks are rare; bitmap costs more than mild rules save | Parker | dropped at 128/8 (small) |
 | Relative quantization | Block max as a k-bit fraction of its superblock max (lossy bounds) | 128/8: k=5 -174 MB at A +3.7 %, C +4.2 % (RQ1) | | Fixed read cost (+1.9 % A, +4.0 % C) plus looser bounds steer the approximate search | ours (SBC2) | understood, not adopted; lossy, so outside the BS1 lossless phase |
-| Per-term codec choice | Pick the cheapest codec per term | 128/8: 2.5 GB mix (H4) | | Tag and dispatch cost | Parker | untested at 64/1 |
+| Per-term codec choice (`per_term_min`) | For each term, encode it with each of 8 kept formats (bic_vpack32_sbd, pef_vpack32_sbd_res, pef_vpack32_sbd, pef_vpack32, pef, sb_high_nibble, t56_bitmap, simdbp) and store the one with the fewest bytes for that term, plus a 1-byte tag | **Frozen bench (20261216-04): 32/1 2,768,291,900, 64/1 2,661,626,342, 128/1 2,573,613,928 B**; vs bic_vpack32_sbd -494,478 / -148,885 / -30,249 B (-0.018 / -0.0056 / -0.0012 %), tag bytes (28,638 B) included; superblocks= equal to bic's to the byte. A tie by our 1 MB rule (Challenges 20261215-06 item 8). 128/8 earlier: 2.5 GB mix (H4) | Nowhere that matters: the saving is 55-900x below the task's own 1 % bar | BIC's position edge (about 1 bit per posting) is uniform across terms under BP order, and the residual edge (0.10-0.36 bits per value) is never large enough on any big term to beat it; dense formats cannot win at block size 1. Adds an 8-way dispatch and the tag sits in the block stream, so a superblock-only read touches the block stream first | Parker (method family 5); known technique: list-adaptive codec selection (Pibiri & Venturini 2021 survey), partition-wise choice in partitioned EF (Ottaviano & Venturini 2014) | KEEP (rule: round trip yes); result **negative** for these candidates; claim **provisional** (Challenges 20261216-04); bp_spladev3 BP order only; says nothing yet about choice among genuinely different codecs or per level |
 | Alternating dense/sparse blocks | arXiv 2611.28555 | none | | | paper (Parker's pointer) | untested |
 | LACONIC second model | 4-bit query quantization model | none | | needs another dataset | Parker | morning question |
 
@@ -54,6 +54,8 @@ question); against the T56 + fdir hybrid model at 64/1 (6.939 GB, BS1_1) the 64/
 | 64/1 | bic_vpack32_sbd | 2,661,775,227 | 2.662 / 37.488 = 0.0710 x | about -490.5 MB (-15.6 %) | 20261216-03 |
 | 128/1 | bic_vpack32_sbd | 2,573,644,177 | 2.574 / 36.440 = 0.0706 x | -428.7 MB (-14.3 %) | 20261216-03 |
 
+per_term_min (20261216-04) is smaller by 0.49 / 0.15 / 0.03 MB, a tie under the 1 MB rule, so it is NOT listed as
+current best: bic_vpack32_sbd stays the reference best per geometry (single format, no dispatch).
 All rows provisional (Challenges 20261216-03), no access aid counted: BIC has no skip directory and a superblock
 maximum read needs a full decode of the term's positions. Previous smallest: pef_vpack32_sbd_res 2,894,962,067 /
 2,814,155,674 / 2,749,070,905 B (20261216-01); BIC beats it by 126.2 / 152.4 / 175.4 MB while storing plain values,
@@ -91,7 +93,10 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    superblock positions part. Still open: the cheapest counted aid that finds superblock j's rank without decoding
    all block positions (for example, a per-partition count of occupied superblocks next to each PEF partition
    header), and what it costs in bytes; only then is the gain usable in search.
-4. Per-term choice between PEF and a group layout: where is the crossover by list length?
+4. Mostly answered (20261216-04): per-term choice among our 8 kept formats saves under 0.02 % (0.49 / 0.15 / 0.03
+   MB). Still open: choice counts per tag (needs a counter in the format, not in the frozen bench); choice among
+   genuinely different codecs (OptPFD, Simple8b) and a separate choice per level; shuffled order. Low priority: the
+   next byte gains come from combining features (13c), not from choosing.
 5. Partly answered (20261215-09): 32-value max-width packing costs 7.36 bits per value (estimated), beating
    sb_high_nibble at every geometry. Still open, ranked: (a) prediction plus packing combined (packed residual
    after the superblock high-half prediction) at 32/1, since the two ideas are independent; (b) exceptions /
@@ -138,7 +143,8 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (headers vs EF vs bitvector partitions); (b) counters in the format: header bytes, padding bytes, payload bytes,
    share of postings coded in 0 bits, and the values part measured separately (today estimated by subtraction);
    (c) BIC positions plus residual values: estimated about 2,701 / 2,620 / 2,555 MB if the two gains add (they touch
-   different bytes), not measured; (d) a counted skip directory and superblock rank aid (ties to question 11);
+   different bytes), not measured; 20261216-04 says terms do not disagree, so combining is the way to collect both
+   gains (top candidate for the next task); (d) a counted skip directory and superblock rank aid (ties to question 11);
    (e) decode cost per posting vs PEF, blocked on the simulator (question 7); (f) shuffled order.
 
 ## Step back 2026-12-16 (after 6 completed tasks)
@@ -517,3 +523,43 @@ whichever (1) and (2) leave more uncertain.
   MB vs bic_vpack32_sbd, hard bound total <= bic + 28,638 B; under 1 % means combine features rather than choose.
   Rejected for now: BIC positions + residual values (open question 13c; a combination, better after we know whether
   terms disagree), optimally partitioned PEF (13a), counted access aid (breadth rule), family 6 (preprint missing).
+- 2026-12-16 01:20 result 20261216-04, KEEP (round trip yes on every row), result NEGATIVE, claim provisional:
+  per_term_min 2,768,291,900 / 2,661,626,342 / 2,573,613,928 B at 32/64/128, -494,478 / -148,885 / -30,249 B vs
+  bic_vpack32_sbd (tag included); before the 28,638 tag bytes the choice saved 523,116 / 177,523 / 58,887 B.
+  Hard bound holds. Prediction FAILED: central -20 / -10 / -5 MB, range -1 to -80 MB; result -0.49 / -0.15 / -0.03 MB,
+  outside the range at every S. Wrong assumption: that the two edges vary enough across terms to cross. They do not:
+  BIC's position edge (about 1 bit per posting on average) holds for nearly every sizeable list under BP order, and
+  the residual edge (0.36 / 0.22 / 0.10 bits per value) is never large enough on a big term to beat it. Superblocks=
+  equal to bic's to the byte, consistent with switching terms picking tag 1 or 2 only (same superblock code), and the
+  saving shrinking with S follows the residual edge, so tag 1 is the likely pick; counts not available.
+  Mechanism in one line: our kept formats improve every term by about the same fraction, so choosing per term buys
+  nothing; to get both the BIC and the residual gains, they must be combined in one format (open question 13c).
+  Eight questions: (1) size only; adds a dispatch on read. (2) vs dense SIMDBP 0.0706-0.0710 x, same as the current
+  best; vs current best (bic_vpack32_sbd) -0.018 / -0.0056 / -0.0012 %, a tie. (3) totals measured; which tags were
+  chosen is assumed from superblocks= equality, not counted. (4) no dependence on k, beta, mu, gamma; depends on S,
+  dataset, BP order, and on the candidate list. (5) would not help in search: extra tag read in the block stream for
+  every superblock-only read, 8-way branch, and BIC still needs full decodes. (6) lossless over nonzero postings.
+  (7) Parker's idea (family 5); known technique (Pibiri & Venturini 2021; Ottaviano & Venturini 2014). (8) a broken
+  choice would show as total > bic + tag bytes (bound holds) or a round-trip failure (none); a min over candidates
+  that include bic can only tie or win, so "smaller" here is by construction and the only information is the size of
+  the gap, which is about zero.
+  Challenges 20261216-04:
+  1. answered: agreed. results.tsv rows 26-28 vs 23-25 give -494,478 / -148,885 / -30,249 B, below the 1 MB tie rule
+     (Challenges 20261215-06 item 8) and 55-900x below HANDOFF §6's 1 % bar. Recorded as a negative result; current
+     best stays bic_vpack32_sbd (Current best table note).
+  2. answered: prediction marked FAILED above with the wrong assumption named; the "-20 MB" reasoning (residual edge
+     concentrated in badly clustered terms) is retracted in the catalogue entry and here.
+  3. downgraded: claim becomes "per-term choice among these 8 formats saves at most 0.5 MB"; how many terms switch,
+     and to which tag, is not measured (superblocks= equality only suggests tags 0-2). "Terms disagree" wording dropped.
+  4. downgraded: per_term_min is not a usable layout; catalogue says the tag in the block stream makes superblock-only
+     reads touch the block stream, plus dispatch and copies; read cost not measured. Not offered as current best.
+  5. answered and downgraded: the tag is counted (1 B per term, 28,638 B); moving it to a dictionary entry would make
+     the gain at most 58,887 B at 128/1 (gross, row 28 vs 25 plus 28,638), about 2 B per term, still zero for any
+     purpose. Alignment is not modelled by the bench for any format. Claim: "within about 1-2 bytes per term of zero
+     at 128/1".
+  6. downgraded: result restated as "BIC vs residual PEF per term: no gain"; candidates 2-4 are dominated or near
+     duplicates (pef_vpack32_sbd vs pef_vpack32, blocks= 2,520,359,237 both). No claim about choice among genuinely
+     different codecs or per level (open question 4).
+  7. downgraded: scoped to bp_spladev3, BP order, 32/64/128 with block size 1; shuffled order untested.
+  8. answered: credits added to the catalogue entry (Parker; Pibiri & Venturini 2021; Ottaviano & Venturini 2014;
+     components Moffat & Stuiver 2000 and PEF).
