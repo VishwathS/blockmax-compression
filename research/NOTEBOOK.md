@@ -291,3 +291,9 @@ whichever (1) and (2) leave more uncertain.
   7. downgraded: correctness is encoder vs our own decoder plus a size formula sharing the encoder's width rule;
      an independent width histogram x chunk count check on a real term sample is not done.
   8. answered: credited in the catalogue entry (Lemire & Boytsov 2015; Anh & Moffat; Parker's SIMDBP rule).
+- 2026-12-15 22:55 task 20261215-10: `pef_vpack32_sbd` (pef_vpack32 with superblock positions derived from the block
+  level, maxima only; family 7), all three geometries; follows step back next task (2), nothing since gives a reason
+  to deviate. Exact prediction from m (pairs rows): 2,963.0 / 2,856.0 / 2,767.9 MB, -241.9 / -163.9 / -107.3 MB vs
+  pef_vpack32; an upper bound for position sharing (superblock rank needs a walk of block positions). Rejected for
+  now: prediction plus packing (open question 5a) and exceptions/entropy coding of values (5b), both next; residuals
+  or hybrid T56 + compact directory as real formats (families 2, 4), after.

@@ -6,77 +6,74 @@ shown, so keep them at the start of a line. When a new task starts, the orchestr
 `handoffs/<task id>.md` first.
 
 ## Task
-id: 20261215-09
+id: 20261215-10
 expected_minutes: 10
 hard_limit_minutes: 30
 geometry: 32/1,64/1,128/1
 
-Format to register: `pef_vpack32` (new file `src/bs1/formats/pef_vpack32.rs`, plus `pub mod pef_vpack32;` and an
-`ALL` entry in `src/bs1/formats/mod.rs`). Job: `JOB_CMD="bs1_bench --format pef_vpack32 --sb 32,64,128"`,
-`EXPECTED_MIN=10`.
+Format to register: `pef_vpack32_sbd` (new file `src/bs1/formats/pef_vpack32_sbd.rs`, plus
+`pub mod pef_vpack32_sbd;` and an `ALL` entry in `src/bs1/formats/mod.rs`). Job:
+`JOB_CMD="bs1_bench --format pef_vpack32_sbd --sb 32,64,128"`, `EXPECTED_MIN=10`.
 
-Plain description. Same as the reference `pef` (document positions in Partitioned Elias-Fano, superblock positions
-in a second Partitioned Elias-Fano list), but the values are no longer one raw byte each. Instead the term's values,
-in posting order, are cut into chunks of 32 values; each chunk stores its width w (the number of bits of its
-largest value, 1..8) in a 4-bit nibble, and then its 32 values packed at w bits each (32 x w bits = 4w bytes, so
-every full chunk ends on a byte; only the last, partial chunk is rounded up to a whole byte). Applied to both
-levels: posting values at the document level, superblock maxima at the superblock level. Idea: plain bit-packing
-of values (frame of reference / binary packing, the standard posting-list technique, e.g. Lemire & Boytsov 2015;
-same group rule as Parker's SIMDBP but over postings instead of documents). It is family 1 ("values bit-packed")
-and the fair baseline asked for by challenge 4 of 20261215-07: does the superblock-prediction trick of
-`sb_high_nibble` beat simple packing at all?
+Plain description. Same as `pef_vpack32` (the current smallest format), except that the superblock level no longer
+stores WHICH superblocks are occupied. A superblock is occupied exactly when the term has a posting in it, so the
+list of occupied superblocks is the list of distinct values doc / sb over the term's document positions, which the
+block level already stores. The superblock level keeps only the maxima, in superblock order, packed exactly as
+`pef_vpack32` packs values (32-value chunks, a 4-bit width per chunk, two widths per byte low nibble first, then the
+payload least-significant bit first). The decoder of the superblock level first decodes the document positions from
+`enc.blocks` (allowed: everything needed is inside the two byte vectors), derives the occupied superblock indices,
+then reads that many maxima from `enc.superblocks`. Method family 7 (position sharing between levels), our idea;
+step back 2026-12-15 "Next tasks" item (2). Built on `pef_vpack32` rather than `pef` so that it changes one thing
+relative to the current best and its result is directly a candidate for "best per geometry".
 
-Layout of each level's byte vector:
-- The exact bytes `PartitionedEf::positions_to_bytes` writes today (the pef prefix including the posting count,
-  without values). Reuse it and `positions_from_bytes`; do not change `src/lab/pef.rs` behaviour.
-- Then ceil(n / 32) width nibbles, two per byte (low nibble first), rounded up to a whole byte.
-- Then the packed payload, chunk after chunk, values least-significant bit first within the chunk (any fixed,
-  documented bit order is fine; scalar code is fine, no SIMD needed).
-- Nothing else. n comes from the positions prefix.
-So `blocks` = pef's block bytes minus n value bytes plus nibbles plus packed payload; the coder should state this
-identity in the report and a unit test should check that the positions prefix is byte-identical to pef's.
+Layout:
+- `blocks`: byte-identical to `pef_vpack32`'s `blocks` (reuse its code; factor shared helpers out if needed,
+  without changing `pef_vpack32`'s bytes or behaviour).
+- `superblocks`: ceil(m / 32) width nibbles, rounded up to a whole byte, then the packed payload of the m maxima.
+  Nothing else: no posting count, no positions, no PEF header. m is derived from the block level. An empty term
+  (m = 0) has an empty `superblocks` vector.
+- `decode_blocks` must not need `superblocks`.
 
-1. Question: if each run of 32 consecutive values (in posting order) is packed at the width of its largest value,
-   how many bits per value does that cost at both levels, compared with pef's 8 raw bits and with
-   `sb_high_nibble`'s 7.44 / 7.80 / 8.10 bits at 32/1 / 64/1 / 128/1?
-2. Hypothesis and mechanism: values are 1..255 but small values dominate. From the global value histogram
-   (results/bs1/study.tsv, `value` lines): about 77 % of postings are below 64 (6 bits), about 19 % are 64-127 and
-   about 4 % are 128 or above. If values were independent of each other, almost every 32-value chunk would hold one
-   value of 64 or more (0.77^32 is about 0.02 %), and about 73 % of chunks one value of 128 or more
-   (1 - 0.96^32), so the width would be about 7.7 bits plus 0.125 bits of nibble: almost no gain. Packing wins only
-   because values are NOT independent: each term has its own scale (stop-word-like terms have low impacts), and BP
-   ordering puts similar documents next to each other, so neighbouring values tend to be similar. This task
-   measures how strong that local correlation is. Superblock maxima are larger values, so they gain less.
-3. Prediction (written before the run). Document level: pef positions are fixed at 1,139,473,723 B (20261215-07
-   arithmetic); values cost v bits per posting including the nibble. Central v = 7.2, range 6.6 to 7.9:
-   - blocks = 1,139,473,723 + 1,500,950,638 x v / 8 = 2,490 MB central (range 2,378 to 2,622 MB), vs pef
-     2,640.4 MB: -150 MB central (range -262 to -19 MB). Same at all three geometries.
-   - superblocks: within -20 MB to +5 MB of pef's (704.2 / 511.8 / 362.0 MB), central -8 MB at 64/1.
-   - 64/1 total: about 3,152 - 150 - 8 = 2,994 MB central (range 2,870 to 3,138 MB), i.e. 0.080 x dense SIMDBP
-     (37,488 MB) and -5 % vs pef; vs sb_high_nibble (3,114 MB) about -120 MB.
-   If v is at or below 7.44 / 7.80 bits, simple packing beats the superblock prediction of sb_high_nibble at
-   32/1 / 64/1 and that prediction adds nothing on its own.
-4. What changes: only how values are stored (raw bytes -> 32-value chunks at their max width). Fixed: pef's
-   positions and partitioning, the benchmark, the CIFF, the interface, every other format.
+1. Question: how many bytes does the superblock level save when its positions are derived from the block level
+   instead of stored, at 32/1, 64/1 and 128/1?
+2. Hypothesis and mechanism: storing superblock positions is pure redundancy at block size 1, because the occupied
+   superblocks are a function of the document positions. In `pef` the superblock level is a second PEF list
+   (positions plus headers) plus one byte per occupied superblock; removing the PEF part leaves only the maxima.
+   The number of occupied superblocks m is known exactly from the `pairs` model rows (exactly 5 bytes per entry,
+   results/bs1/totals.tsv): m = 462,324,076 / 347,872,002 / 254,622,657 at 32 / 64 / 128. So pef's superblock
+   positions part = pef superblocks - m = 704,174,661 - 462,324,076 = 241,850,585 B (32), 511,781,487 - 347,872,002
+   = 163,909,485 B (64), 361,959,915 - 254,622,657 = 107,337,258 B (128). The maxima section is unchanged from
+   `pef_vpack32`, so the saving equals exactly that positions part.
+3. Prediction (written before the run; exact arithmetic, so a miss means a byte-accounting error or a wrong m):
+   - blocks = 2,520,359,237 B at all three geometries (identical to pef_vpack32).
+   - superblocks = pef_vpack32 superblocks - positions part: 684,524,541 - 241,850,585 = 442,673,956 B (32/1);
+     499,572,290 - 163,909,485 = 335,662,805 B (64/1); 354,869,013 - 107,337,258 = 247,531,755 B (128/1).
+     That is 7.66 / 7.72 / 7.78 bits per superblock maximum.
+   - totals: 2,963,033,193 B (32/1), 2,856,022,042 B (64/1), 2,767,890,992 B (128/1).
+     vs pef_vpack32: -241.9 / -163.9 / -107.3 MB (-7.5 / -5.4 / -3.7 %). vs pef: -381.6 / -296.2 / -234.5 MB.
+     vs dense SIMDBP (measured): 2.963 / 39.190 = 0.0756 x, 2.856 / 37.488 = 0.0762 x, 2.768 / 36.440 = 0.0760 x.
+   - Tolerance: within 0.1 MB of each predicted total; beyond that, explain the difference before anything else.
+4. What changes: only the superblock level drops its stored positions (PEF list and its headers). Fixed: the block
+   level bytes, the value packing rule, the benchmark, the CIFF, the interface, every other format.
 5. Measurement: the benchmark's results.tsv rows (total_bytes, blocks=, superblocks=, bits_per_posting, round trip,
-   wall_s). Baselines: `pef` rows (20261215-06) for the effect of value packing, `sb_high_nibble` rows
-   (20261215-07) for the comparison asked above, dense `simdbp` rows (20261215-08) for the ratio given to Parker.
-   Derived value cost (estimated by subtraction, exact if the positions prefix is identical to pef's):
-   v = (blocks - 1,139,473,723) x 8 / 1,500,950,638. decode_proxy_ns is NA: size and correctness only.
-   No extra counts are required; do not add instrumentation to the frozen bench.
-6. Success: all rows round-trip "yes"; blocks= identical at all three geometries; v between 6.0 and 7.9 bits.
-   Failure that teaches: v >= 7.9 bits means local correlation is too weak for max-width chunks and the next value
-   test should be exceptions (patched packing, OptPFD style) or entropy coding, not plain packing; v < 6.0 would
-   be suspicious (check that values are really stored, the nibble array is counted, and the round trip compares
-   values, not only positions). Stop: if the job fails, times out, or a round trip is "no", do not retry tonight;
-   report.
-7. Run time: `pef` took 128.6 s and `sb_high_nibble` 157.5 s for three geometries; packing adds a cheap scalar
-   pass over 1.5 G values per geometry at encode and decode, so about 3-5 min. Plan 10 min, hard limit 30 min.
-   Memory: under 100 MB RSS.
+   wall_s). Baselines: `pef_vpack32` (20261215-09, the current best, same blocks), `pef` (20261215-06), dense
+   `simdbp` (20261215-08) for the ratio given to Parker. decode_proxy_ns is NA: size and correctness only. Known
+   read-cost risk to state in the report, not to measure: finding the maximum of superblock j needs the rank of j
+   among occupied superblocks, which now requires walking the block-level positions; search reads superblock
+   bounds for every query term, so this may be far more expensive than reading a separate list. The size number is
+   therefore an upper bound on what position sharing can save, not a usable layout yet.
+6. Success: all rows round-trip "yes"; blocks= equals 2,520,359,237 at all three geometries; totals within 0.1 MB of
+   the prediction. Failure that teaches: superblocks= larger than predicted means the maxima section is not packed
+   like pef_vpack32's or some header remains; smaller means bytes are missing (check that the round trip compares
+   superblocks decoded from the stored bytes and that nothing is passed outside the two vectors). Stop: if the job
+   fails, times out, or a round trip is "no", do not retry tonight; report.
+7. Run time: pef_vpack32 took 129.6 s for three geometries; superblock decoding now also decodes the block
+   positions once more per term, about +30-60 s. Plan 10 min, hard limit 30 min. Memory: under 100 MB RSS.
 
-Unit tests the coder adds (in the format file): empty term; one posting; n = 31, 32, 33, 64, 65 (partial last
-chunk); a chunk whose max is 255 (width 8) and one whose max is 1 (width 1); random terms at sb 32, 64, 128; the
-positions prefix equals pef's bytes for the same term.
+Unit tests the coder adds (in the format file): empty term; one posting; all postings in one superblock; postings
+in the first and last superblock (doc 0 and doc docs - 1, docs not a multiple of sb); m = 31, 32, 33 occupied
+superblocks (partial last chunk); random terms at sb 32, 64, 128; `blocks` byte-identical to `pef_vpack32`'s for the
+same term; `superblocks` length equals `pef_vpack32`'s superblocks length minus its positions prefix length.
 
 ## Report
 id: 20261215-09
