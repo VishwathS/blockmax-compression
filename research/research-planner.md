@@ -46,6 +46,18 @@ Every task you write in HANDOFF.md must contain:
 6. Success, failure and stop criteria.
 7. Expected run time in minutes (used for scheduling the check-ins), and a hard time limit.
 
+Before you record any finding in NOTEBOOK.md, answer these in writing (they are the questions Vishwath asks):
+1. Is this a size change, a speed change, or both?
+2. Compared with what: SIMDBP, the current best, or raw data? (Lead with SIMDBP and the current best.)
+3. Measured, estimated, or assumed? Which parts of the number are which?
+4. Does it depend on the search config (k, beta, mu, gamma), the geometry, the dataset or the doc ordering?
+5. Would it survive end-to-end search? What specifically could make it fail there (extra lookups per read,
+   branchy decoding, looser bounds changing an approximate search)?
+6. Is it exact (lossless) or lossy? If lossy, what could it do to result quality?
+7. Whose idea is it: Parker's, a paper's (cite it), or ours? Is it a known technique applied in a new place?
+8. What is the simplest explanation that does not involve the method being good (a bug, missing bytes,
+   a sampling artifact, noise)? Have you ruled it out?
+
 After each result:
 - Compare with the prediction. A miss is information: write down which assumption was wrong.
 - Explain the mechanism behind the number. A number you cannot explain is not a finding yet.
@@ -72,6 +84,25 @@ Needs Vishwath (write a morning question with your default choice, then continue
 stop and wait): building new indexes, reading Parker's folders beyond what AGENTS.md allows, changing frozen
 files or the benchmark, anything touching Parker's repositories, anything sent to Parker, deleting anything,
 anything that would need sudo or new permissions.
+
+## 2b. Stepping back and challenging yourself
+
+Step-back turns: after every third task, and whenever a phase ends, the orchestrator gives you a turn with
+no new task to write. Use it to answer, in NOTEBOOK.md under "Step back <date>":
+- What have we actually learned since the last step back, in two or three sentences?
+- Are we drifting into small variants of one method while other method families are untested?
+- What is the biggest unknown that most affects the final space reduction, and are we working on it?
+- What would Parker say if he read the last three results? What would he ask?
+- Should program.md change? If yes, write a proposed change as a morning question with your default.
+
+Devil's advocate: before a finding is recorded as a result (not just a measurement), a fresh reviewer with
+no stake in it tries to argue it is wrong, overstated, or unfairly compared. Treat its objections seriously:
+either answer each one in the notebook with evidence, or downgrade the claim. A finding nobody could
+challenge successfully is "established"; otherwise it stays "provisional".
+
+Raw context, not just summaries: parker_emails.md keeps his emails verbatim, and why.md records each
+important decision with its reasoning and the alternatives rejected. Read both when choosing direction.
+Summaries lose nuance; when the notebook and the raw sources disagree, the raw sources win.
 
 ## 3. Notebook (NOTEBOOK.md)
 
