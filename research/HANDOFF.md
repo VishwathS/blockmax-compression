@@ -75,23 +75,23 @@ in the report. Do not change `src/simdbp/` or any vendored kernel.
    limit 45 min. Memory: under 100 MB RSS (sparse) or about 40 MB per dense row buffer.
 
 ## Report
-id: 20261215-07
-branch: exp/20261215-07
-commit: 0471966
-format: sb_high_nibble
+id: 20261215-08
+branch: exp/20261215-08
+commit: e186663
+format: simdbp
 
-The format uses partitioned Elias–Fano to encode positions and stores each nonempty superblock’s full maximum score. It packs the low four bits of every score and uses the maximum’s high four bits as the prediction. A flag marks each mismatch, and only mismatches need explicit high bits.
+The format stores one impact per document and a separate row of maximum impacts per superblock. Each group of 256 values uses the bit width needed for its largest value.
 
-The orchestrator’s `nice -n 10 cargo test --release --offline` gate passed with zero failures and one ignored test.
-The job finished successfully in 3 min 0 s (exit code 0). The benchmark measured 157.5 s on bp_spladev3.
+The `cargo test --release --offline` gate passed, including fixed and randomized SIMDBP round trips.
+The job finished with exit code 0 after 5 min 1 s. The benchmark measured 273.8 s on bp_spladev3.
 
 | Geometry | Total bytes | Bits per posting | Round trip |
 |---|---:|---:|---|
-| 32/1 | 3239309726 | 17.2654 | yes |
-| 64/1 | 3113918739 | 16.5970 | yes |
-| 128/1 | 3020765762 | 16.1005 | yes |
+| 32/1 | 39189772416 | 208.8797 | Yes |
+| 64/1 | 37488350432 | 199.8112 | Yes |
+| 128/1 | 36440123264 | 194.2242 | Yes |
 
-Larger superblocks increased block storage, but savings in superblock storage outweighed that increase at both steps. The smallest total was at 128/1. All planned runs completed.
+The document row stayed at 35033663968 bytes across all three geometries. Smaller superblock rows accounted for all savings at larger superblock sizes. No round trips failed and no work remains for this run.
 
 ## Decision
 id: 20261215-07
