@@ -124,6 +124,10 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    next task that touches pef_vpack32_sbd(_res) adds a counted aid (for example one 4-byte count per PEF partition),
    and the "Current best" table carries the note "no access aid counted".
 
+12. MORNING QUESTION (20261216-03): the alternating dense/sparse preprint (arXiv 2611.28555) is not in the repo, so
+   family 6 cannot be mapped onto the interface overnight. Could you put a copy (or its key layout) in research/?
+   Default applied: family 6 waits; the step back's position-coder item was run as binary interpolative coding.
+
 ## Step back 2026-12-16 (after 6 completed tasks)
 
 Learned: at 64/1 three stacked changes to lab PEF took the index from 3.152 to 2.814 GB (0.084 x -> 0.0751 x dense
@@ -453,3 +457,9 @@ whichever (1) and (2) leave more uncertain.
   8. downgraded: directory reading is proven only for the bitmap word; rank samples and u32 bases rely on the full-data
      round trip (rows with more than 8 bitmap words exist in the real data, since docs / 256 / 64 = 540 words per
      term, but a corrupting test is not there). Claim stays "round trip through the directory, partly tested".
+- 2026-12-16 00:50 task 20261216-03: `bic_vpack32_sbd` (pef_vpack32_sbd with block positions in binary interpolative
+  coding, 128-posting blocks with a varint skip header; family 1 on the untouched 40 %), all three geometries; step
+  back item (2) with a stated deviation: the arXiv 2611.28555 text is not in the repo and lab PEF already picks dense
+  (bitvector) or sparse (EF) per partition (morning question 12). Prediction 5.3 bits per position (4.5-6.2) vs 6.07,
+  about 2.71 GB at 64/1. Rejected for now: per-term choice (family 5, step back item 3, next), a counted aid for the
+  sbd stack (breadth rule), minimal-binary or block-size variants of BIC (one change at a time).

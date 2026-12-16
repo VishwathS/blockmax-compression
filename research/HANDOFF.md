@@ -6,95 +6,96 @@ shown, so keep them at the start of a line. When a new task starts, the orchestr
 `handoffs/<task id>.md` first.
 
 ## Task
-id: 20261216-02
-expected_minutes: 8
-hard_limit_minutes: 24
+id: 20261216-03
+expected_minutes: 12
+hard_limit_minutes: 36
 geometry: 32/1,64/1,128/1
 
-Format to register: `t56_bitmap` (new file `src/bs1/formats/t56_bitmap.rs`, plus `pub mod t56_bitmap;` and an `ALL`
-entry in `src/bs1/formats/mod.rs`). Job: `JOB_CMD="bs1_bench --format t56_bitmap --sb 32,64,128"`, `EXPECTED_MIN=8`.
+Format to register: `bic_vpack32_sbd` (new file `src/bs1/formats/bic_vpack32_sbd.rs`, plus `pub mod bic_vpack32_sbd;`
+and an `ALL` entry in `src/bs1/formats/mod.rs`). Job: `JOB_CMD="bs1_bench --format bic_vpack32_sbd --sb 32,64,128"`,
+`EXPECTED_MIN=12`.
 
-Plain description. Parker's dense/sparse hybrid group layout (the 128/8 best, "T56"), with a directory that lists
-only occupied groups. Each level of a term is seen as a row of values (document level: one value per document,
-`docs` values; superblock level: one maximum per superblock, ceil(docs / sb) values), cut into groups of 256
-consecutive values. A group with no nonzero value stores nothing. An occupied group is stored either as
-(position in group, value) byte pairs, if it has at most 56 nonzeros AND 2 x count < 32 x width bytes, or else
-bit-packed with the SIMDBP 256-value kernel at the width (bits) of its largest value, which costs exactly 32 x width
-bytes. A bitmap (one bit per group, all groups of the row) says which groups are occupied, with a rank sample so an
-occupied group's index among occupied groups is found with at most 8 word popcounts; then a per-group 16-bit offset
-(plus a 32-bit base every 32 occupied groups) gives where its payload starts. Method family 4 (group layouts with a
-compact directory), step back 2026-12-16 "Next tasks" item (1), followed as written: no result since gives a reason
-to deviate (20261216-01 was the stack's last refinement, which is why the step back moved to other families).
-This is the only family whose read path stays close to Parker's: locating any document's group costs one bitmap
-word, one rank sample and a few popcounts, with no decoding of earlier postings. So its size is the size price of a
-cheap read path at block size 1, which is the number the PEF stack must be compared against once speed is measured.
+Plain description. Same as `pef_vpack32_sbd` (20261215-10) except for ONE thing: the document positions of the block
+level are coded with binary interpolative coding (BIC, Moffat & Stuiver 2000) in blocks of 128 postings, instead of
+lab Partitioned Elias-Fano. BIC codes a sorted list by first writing its middle element, using only as many bits as
+the range still possible for it needs, then recursing into the left and right halves with the narrowed ranges. When
+documents are clustered (BP order puts documents of one topic next to each other), the ranges collapse and runs of
+consecutive documents cost 0 bits. Values (32-value chunks, 4-bit width each) and the superblock level (maxima only,
+occupied superblocks derived from the block positions) are reused unchanged from `pef_vpack32` /
+`pef_vpack32_sbd` (call `pef_vpack32::write_values` and `pef_vpack32::read_values`; do not copy or change them).
+Method family 1 (posting-list codecs beyond pef), applied to the block-level positions: step back 2026-12-16 "Next
+tasks" item (2) ("a different position coder for the block level, the untouched 40 %"). Deviation, stated: item (2)
+named dense/sparse chunks in the spirit of arXiv 2611.28555, but the preprint's text is not in the repo, and lab PEF
+already picks bitvector (dense) or Elias-Fano (sparse) per partition, so a home-made dense/sparse coder would mostly
+repeat PEF. BIC is the strongest known coder for clustered lists and a clean answer to "can positions go well below
+6.07 bits". Family 6 waits for the preprint text (morning question 12).
 
-Layout of each level's byte vector (same layout for `blocks` and `superblocks`, the latter built from
-`superblock_maxima(postings, sb)` placed at their superblock indices). Copy the rules of
-`examples/bs1/sparse_directory.rs` (`Bitmap`, `CompactPayload::append`, `record`) so the bytes match the BS1_2 model:
-- 16-byte row header: u32 row length in values, u32 occupied group count, u32 payload length in bytes, u32 zero.
-- bitmap: ceil(groups / 64) u64 words, bit g set when group g is occupied (groups = ceil(row length / 256)); then
-  one u32 prefix count (occupied groups before this span) per 8 words. Omitted entirely when the row is empty.
-- per occupied group: u32 base every 32 occupied groups (payload offset in u16 words of the first group of the
-  32), one u16 offset relative to that base, one u8 kind: 1..8 = dense at that width, 9..64 = 8 + number of pairs.
-- payload: groups in order; pairs as (position mod 256 as u8, value as u8); dense groups packed exactly as
-  `CompactPayload::append` does (`Kernel::best(16).pack(16, width, ...)` over 256 values, 32 x width bytes).
-- 32-byte zero tail (SIMD over-read padding, as in Parker's rows).
-- Decoding must locate every occupied group through the directory (bitmap test, rank sample plus popcounts, base
-  plus offset, kind), not by walking the payload in order, so the full-data round trip proves the directory bytes.
+Layout of `blocks` (all integers little-endian):
+- u32 posting count n. If n = 0, nothing else follows (and `write_values` writes nothing).
+- then per block b of the postings, in order (block size 128; the last block holds n - 128 x (blocks - 1)):
+  - varint (LEB128, 7 bits per byte) of `last_b - lo_b`, where `last_b` is the block's last document and `lo_b` is
+    the previous block's last document + 1 (`lo_b` = 0 for the first block);
+  - varint of the block's payload length in bytes;
+  - payload: the first c - 1 documents of the block (c = its count) coded by BIC over the closed range
+    [lo_b, last_b - 1], bits written least-significant first, padded with zeros to a whole byte.
+- then the values: exactly `pef_vpack32::write_values(postings, &mut out)`.
+BIC rule (fixed, do not tune): encode(list, lo, hi): if list is empty, return. m = len / 2, x = list[m];
+low = lo + m, high = hi - (len - 1 - m); r = high - low + 1; write x - low in ceil(log2(r)) bits (0 bits when
+r = 1); then encode(list[..m], lo, x - 1) and encode(list[m+1..], x + 1, hi). Plain fixed-width codes, not
+truncated or centered minimal binary (that is a later variant). The payload-length varint is the skip aid: it lets a
+reader jump to any block by summing headers, without decoding other payloads; it is counted in the bytes.
+`superblocks` = `pef_vpack32::write_values(&superblock_maxima(postings, sb), &mut out)`, as in `pef_vpack32_sbd`.
+`decode_superblocks` decodes the BIC positions from `enc.blocks`, maps doc -> doc / sb, dedups, then `read_values`.
 
-1. Question: with real stored bytes and a full round trip, how big is the hybrid group layout with an
-   occupied-groups-only bitmap directory at 32/1, 64/1 and 128/1, and does it equal the BS1_2 size model?
-2. Hypothesis and mechanism: the BS1_2 model (checkpoints/BS1_2.md, examples/bs1/sparse_directory.rs) computed these
-   bytes from the same rules, so the totals should match it to the byte, as the measured `simdbp` row matched its
-   model (20261215-08). Unlike `simdbp`, the model was never round-tripped through stored bytes on all terms, and
-   one earlier BS1_1 model omitted bytes (sb_high_nibble), so a match is not a formality. Why it stays far above the
-   PEF stack: at block size 1 only 18.25 % of document groups are occupied, with on average
-   1,500,950,638 / 180,515,446 = 8.3 postings each. A pair costs 2 bytes = 16 bits per posting, a dense group 32 x
-   width bytes; the model's payload is 3,078,252,982 x 8 / 1,500,950,638 = 16.4 bits per posting, against
-   6.07 + 7.14 = 13.2 bits for positions plus values in pef_vpack32_sbd_res. The directory adds 515.2 MB (bitmap and
-   rank samples about 131.5 MB, offsets 383.6 MB) plus 180.5 MB of kinds, i.e. about 3.7 bits per posting more.
-   The superblock level is a dense-ish row (61 / 70 / 78 % of groups occupied), so it is close to dense SIMDBP.
-3. Prediction (written before the run), exact if the layout equals the model:
-   - blocks = 3,775,299,860 B at every geometry (payload 3,078,252,982 + directory 515,156,808 + kinds and row
-     headers 180,973,654 + tail 916,416).
-   - superblocks = 1,034,521,449 / 753,685,595 / 529,509,741 B at 32 / 64 / 128.
-   - totals = 4,809,821,309 / 4,528,985,455 / 4,304,809,601 B, i.e. 0.123 / 0.121 / 0.118 x dense SIMDBP (measured
-     39.190 / 37.488 / 36.440 GB), +1,465 / +1,377 / +1,302 MB vs pef, and +1,915 / +1,715 / +1,556 MB vs the
-     current smallest (pef_vpack32_sbd_res).
-   - Allowed deviation: header or tail contents may differ in meaning but not in size; any total that differs from
-     the model by more than 1 MB must be explained (which component) in the report.
-4. What changes: a new format with a different family of layout (groups of 256 slots instead of a posting list);
-   it is compared as a whole, not as one change to the PEF stack. Fixed: the T56 rule (56 pairs, strictly smaller
-   than dense), group size 256, the SIMDBP 256 kernel, the directory rules of BS1_2 (bitmap, rank sample per 8
-   words, u32 base per 32 occupied groups, u16 offset, u8 kind), the benchmark, the CIFF, the interface, every other
-   format. Do not tune anything (threshold, group size, directory) in this task: variants come later, one at a time.
+1. Question: how many bits per posting do the block-level document positions cost under block-wise binary
+   interpolative coding, against 6.07 bits for lab PEF, at 32/1, 64/1 and 128/1?
+2. Hypothesis and mechanism: BP order clusters a term's documents. PEF exploits that only per partition (one
+   encoding per 32-1024 postings, 13 bytes of header each, and the EF part pays at least 2 bits per posting plus the
+   low bits), while BIC adapts at every element: inside a dense run the remaining range equals the number of
+   elements and costs 0 bits. In published comparisons on clustered docid orders BIC is the smallest common codec,
+   roughly 10-20 % below PEF (Pibiri & Venturini 2021 survey). Our lab PEF is also simplified (32-element grain,
+   13-byte partition headers), which should widen the gap. Costs against BIC here: plain ceil(log2 r) codes waste
+   about 0.2-0.4 bits per element against minimal binary, and each 128-block pays about 3 header bytes (about 0.19
+   bits per posting) plus up to 7 padding bits.
+3. Prediction (written before the run):
+   - positions 5.3 bits per posting (range 4.5-6.2), i.e. 1,500,950,638 x 5.3 / 8 = 994 MB (range 844-1,163 MB)
+     against 1,139.5 MB (pef_vpack32_sbd blocks 2,520,359,237 minus its values part, by subtraction, see 5).
+   - blocks = 1,380,885,514 + 994 MB = about 2,375 MB at every geometry (identical across S: positions and values do
+     not depend on S); -145 MB vs pef_vpack32_sbd (range -295 to +24).
+   - superblocks EXACTLY equal to pef_vpack32_sbd: 442,673,956 / 335,662,805 / 247,531,755 B (same bytes; only the
+     positions they are derived from are coded differently).
+   - totals about 2,818 / 2,711 / 2,623 MB at 32 / 64 / 128 (range ±150 MB), vs dense SIMDBP (measured
+     39.190 / 37.488 / 36.440 GB) about 0.072 x; vs current smallest pef_vpack32_sbd_res (2,895 / 2,814 / 2,749 MB)
+     about -77 / -103 / -126 MB if the central prediction holds.
+4. What changes: only the coding of the block-level document positions (lab PEF -> BIC in 128-posting blocks with a
+   varint skip header). Fixed: the value coding (32-value chunks, 4-bit width), the superblock level (maxima only,
+   positions derived), plain values (no residuals: the baseline is `pef_vpack32_sbd`, so blocks= minus 1,380,885,514
+   is the position cost directly), the benchmark, the CIFF, the interface, every other format. Do not tune the block
+   size or the code (minimal binary) in this task.
 5. Measurement: the benchmark's results.tsv rows (total_bytes, blocks=, superblocks=, bits_per_posting, round trip,
-   wall_s). Compared against the model numbers above, dense `simdbp` (20261215-08, the ratio for Parker), `pef`
-   (20261215-06) and the current smallest `pef_vpack32_sbd_res` (20261216-01). decode_proxy_ns is NA: size and
-   correctness only. In the report, give the component split for the 64/1 rows if the coder can compute it cheaply
-   in a unit test or from the summary JSON (payload, bitmap plus rank, offsets, kinds, headers plus tail, number of
-   sparse and dense groups); otherwise say it is not available.
-6. Success: all rows round-trip "yes", decoding goes through the directory, totals equal the model (within 1 MB,
-   any gap explained). The result is useful whatever it shows: a match turns family 4's size from a model into a
-   measured, provisional number and fixes "the size price of an O(1)-locate layout" at about +1.7 GB over the
-   smallest PEF-stack row at 64/1. Failure that teaches: a total more than 1 MB below the model means bytes are
-   missing (check the directory and tail first); more than 1 MB above means the model missed bytes, which would also
-   change the T56 + fdir numbers in program.md. Stop: if the job fails, times out, or a round trip is "no", do not
-   retry tonight; report.
-7. Run time: the BS1_2 offline scan (same rules, size only) took 50 s; dense `simdbp` in bs1_bench took 273.8 s and
-   the PEF formats 129-182 s. This format decodes only occupied groups, so plan 8 min, hard limit 24 min. Memory
-   under 100 MB RSS.
+   wall_s). Position bits = (blocks - 1,380,885,514) x 8 / 1,500,950,638, where 1,380,885,514 = pef_vpack32_sbd
+   blocks 2,520,359,237 minus pef positions 1,139,473,723 (pef blocks 2,640,424,361 minus one value byte per
+   posting); this assumes the values part equals pef_vpack32_sbd's, which holds because `write_values` is reused.
+   Baselines: pef_vpack32_sbd (20261215-10, same layout with PEF positions), pef (20261215-06), dense simdbp
+   (20261215-08, the ratio for Parker), current smallest pef_vpack32_sbd_res (20261216-01). decode_proxy_ns is NA:
+   size and correctness only. In the report, if cheap (unit test or a short loop over a few real-sized random
+   terms), say how many bytes the 128-block headers take on the real data; otherwise say "not available".
+6. Success: all rows round-trip "yes", blocks= identical at the three geometries, superblocks= equal to
+   pef_vpack32_sbd's to the byte. Useful whatever it shows: position bits below about 5.6 mean the 40 % of the
+   index held by positions has real room left (next: separate how much is PEF's header overhead and how much is
+   clustering); above 6.07 means lab PEF is already near what known codecs get, and the remaining bytes are in the
+   values. Failure that teaches: superblocks= different from pef_vpack32_sbd means the derived positions are wrong
+   or extra bytes leaked. Stop: if the job fails, times out, or a round trip is "no", do not retry tonight; report.
+7. Run time: pef_vpack32_sbd took 141.3 s for all three geometries. BIC decoding is recursive and slower per
+   posting than PEF, and decode_superblocks decodes positions again, so plan 12 min, hard limit 36 min. Memory under
+   100 MB RSS.
 
-Unit tests the coder adds (in the format file): empty row (no postings: only header and tail, bitmap omitted); one
-posting at doc 0 and one at doc docs - 1 with docs not a multiple of 256 (last partial group); threshold cases:
-width-8 groups with 56 postings (pairs) and 57 (dense); width-1 groups with 15 postings (30 < 32 bytes, pairs) and
-16 (32 is not < 32, dense); occupied groups 511, 512, 513 (rank-sample boundary at word 8) and more than 32 occupied
-groups (base boundary at occupied group 32 and 33); every group occupied at width 8 (largest relative offset);
-random terms at sb 32, 64, 128; byte length equals an independent formula (16 + 8 x ceil(groups/64) + 4 x
-ceil(words/8) + 4 x ceil(occ/32) + 2 x occ + occ + payload + 32, bitmap terms 0 when empty); flipping one set bitmap
-bit (and only that) changes the decoded postings (shows decoding reads the directory). Superblock level uses the
-same tests on `superblock_maxima`.
+Unit tests the coder adds (in the format file): empty term; one posting at doc 0; one at docs - 1; exactly 127, 128,
+129, 256 and 257 postings (block boundaries); a run of 300 consecutive documents (payload must be 0 bytes for full
+blocks: check it); postings at every 37th document and at random documents at sb 32, 64, 128 (round trip and
+superblocks equal to `pef_vpack32_sbd`'s bytes); the values part (bytes after the position section) equal to
+`pef_vpack32_sbd`'s values part for the same term; a hand-checked BIC example (for example docs {3, 4, 9} in range
+[0, 9]: write the expected bits in the test); flipping one payload bit changes the decoded positions.
 
 ## Report
 id: 20261216-02
