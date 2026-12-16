@@ -93,3 +93,5 @@ rows are not in results.tsv yet.
 - 2026-12-15: notebook seeded; frozen benchmark `bs1_bench` and reference formats `pairs`, `pef` added.
 - 2026-12-15 21:07 (dry run): task 20261215-04 is a comment-only edit to `pairs` at 64/1, used to test the orchestrator.
   No research alternatives considered; the dry-run instructions fixed the task.
+- 2026-12-15 21:14 (dry run end): 20261215-04 dropped, claim provisional; timeout path works, success path untested,
+  no results.tsv rows. Planner review was refused write access (5 Edits), so no Decision was saved; see MORNING_REPORT.
