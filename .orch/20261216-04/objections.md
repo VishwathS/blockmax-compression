@@ -1,0 +1,33 @@
+OBJECTIONS 20261216-04
+1. claim: per_term_min is the new smallest format at 32/1, 64/1 and 128/1 (a KEEP).
+   objection: The gain is negligible. Against bic_vpack32_sbd (research/results.tsv, 20261216-03), the totals drop by 494,478 B at 32/1 (0.018 %), 148,885 B at 64/1 (0.0056 %) and 30,249 B at 128/1 (0.0012 %). Bits per posting move by 0.0026, 0.0008 and 0.0002. HANDOFF §6 set the bar itself: "a saving under about 1 % (about 27 MB) means ... per-term choice among them is not worth a dispatch". The saving is 55 to 900 times smaller than that bar. Calling this a "new best", rather than a null result, overstates it. Keeping it also means every later comparison carries an 8-way dispatch for 30 KB.
+   would settle it: Record the outcome as "negative / not worth it" under the task's own §6 rule. Keep bic_vpack32_sbd as the reference best per geometry, and do not list per_term_min as current best in NOTEBOOK.md.
+   severity: high
+2. claim: the hypothesis and prediction (savings of -20 / -10 / -5 MB, range -1 to -80 MB) were tested.
+   objection: The result falls outside the written range at every geometry: -0.49, -0.15 and -0.03 MB. The mechanism in HANDOFF §2 is therefore not supported. That mechanism said badly clustered terms with near-maximum values would pick pef_vpack32_sbd_res, using a 0.36 / 0.22 / 0.10 bit residual edge. The coder's report does not mention the prediction at all, and it does not give the savings against the baseline either.
+   would settle it: Mark the prediction as FAILED in the record. State that the residual edge does not concentrate in any subset of terms large enough to matter. Revise the reasoning in why.md / NOTEBOOK.md that led to the "-20 MB" estimate.
+   severity: high
+3. claim: the result answers the question "do terms disagree about which kept format is smallest?"
+   objection: Choice counts are "not available" (HANDOFF §5), so the main question cannot be answered from this run. The data is consistent with two very different stories. In one, a few hundred terms switch formats for a few hundred bytes each, for example tiny lists that save a header byte. In the other, nearly every term picks tag 0. The superblock bytes are identical to bic_vpack32_sbd at all three geometries (442,673,956 / 335,662,805 / 247,531,755). This suggests that no term picked tags 3 to 7, or that any that did exactly offset each other. So the "dense formats never win" part is plausible but not measured. The total is all the run measured. Any statement about how many terms disagree is unsupported.
+   would settle it: A per-tag count and a per-tag byte saving, from a later task that adds them to the bench output, or else drop the "terms disagree" wording.
+   severity: medium
+4. claim: per-term choice is a usable layout (implicit in KEEP).
+   objection: The tag is stored as blocks[0], but decode_superblocks needs it too (per_term_min.rs unpack). In block-max pruning the superblock level is read first and often alone. Under this layout, every superblock read first touches the block stream to fetch one byte: an extra dependent memory access, possibly on a different page. The decode also copies the whole block stream (blocks[1..].to_vec()) and clones the superblocks on every call. It then branches across eight decoders per term. Fixed-order dispatch over formats with different access patterns (BIC needs a sequential decode; PEF partitions differ) also gets in the way of any random-access or locate-one-document path. decode_proxy_ns is NA, so none of this was measured.
+   would settle it: Put the tag in its own per-term metadata, or in both streams, and count it. Measure the cost of a superblock-only read before claiming the layout can be used in search.
+   severity: medium
+5. claim: all bytes are counted.
+   objection: Every row is tagged excl_term_dictionary. A real index needs per-term offsets into both streams, and here the tag adds a per-term field that has to sit somewhere reachable from both levels. The tag (28,638 B, about 0.03 MB) is counted. But at 128/1 the whole net saving is 30,249 B, about equal to one extra byte per term. Any change in where the tag or the offsets live (for example aligning the block stream after a 1-byte prefix, or storing the tag in the dictionary entry) could wipe out the gain or reverse it.
+   would settle it: Recompute the 128/1 total with the tag moved into a term-dictionary entry and alignment accounted for, or state explicitly that the 128/1 gain sits within one byte per term of zero.
+   severity: medium
+6. claim: the encoded sizes are minima over the "kept formats as they are".
+   objection: Candidate 2 (pef_vpack32_sbd) cannot have different block bytes from candidate 3 (pef_vpack32): both rows show blocks=2,520,359,237. Its superblock bytes are always at most those of candidate 3 as well, so candidate 3 is dominated. Tags 4 and 5 are similarly near-duplicates. The eight-way search is mostly redundant, so "eight formats" overstates the diversity of choice. That redundancy is also why only BIC versus residual matters. The result says nothing about per-term choice among genuinely different codecs (for example OptPFD or Simple8b from the codec lab, or a per-level choice).
+   would settle it: Report the result as "BIC vs residual PEF per term: no gain". Do not generalize to "per-term codec choice does not help" without a test over genuinely different candidates and a separate choice per level.
+   severity: low
+7. claim: the result holds for the index in general.
+   objection: The run covers one dataset (bp_spladev3), one BP doc ordering, and S in {32, 64, 128} with one block level. Size is deterministic, so this is not a noise problem. But with a different ordering, for example the shuffled order, BIC's clustering advantage shrinks, and per-term choice could matter more. The null result should not be stated as general.
+   would settle it: Restrict the claim to "BP-ordered SPLADE v3, these geometries", or run on another ordering.
+   severity: low
+8. claim: per_term_min as a method (credit and novelty).
+   objection: Choosing the codec per posting list is a well-known technique. Examples are list-adaptive codec selection, surveyed in Pibiri & Venturini, "Techniques for Inverted Index Compression" (ACM CSUR 2021), and the partition-wise choice inside Ottaviano & Venturini's partitioned EF (SIGIR 2014). The component codecs BIC (Moffat & Stuiver 2000) and PEF are also known. HANDOFF credits the idea to Parker ("method family 5"), but the coder's report and the format's doc comment give neither the literature nor Parker any credit.
+   would settle it: Add the citations and Parker's credit to NOTEBOOK.md and why.md when recording this result.
+   severity: low
