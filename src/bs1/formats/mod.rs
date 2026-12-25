@@ -13,6 +13,7 @@ pub mod bic_pfor32_sbd;
 pub mod bic_pfor32_sbd_dir;
 pub mod bic_pfor32_sbd_res;
 pub mod bic_vpack32_sbd;
+pub mod clip64_bic_pfor32_sbd;
 pub mod pairs;
 pub mod pef;
 pub mod pef_vpack32;
@@ -29,6 +30,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &bic_pfor32_sbd_dir::BicPfor32SbdDir,
     &bic_pfor32_sbd_res::BicPfor32SbdRes,
     &bic_vpack32_sbd::BicVpack32Sbd,
+    &clip64_bic_pfor32_sbd::Clip64BicPfor32Sbd,
     &pairs::Pairs,
     &pef::PefBoth,
     &pef_vpack32::PefVpack32,
