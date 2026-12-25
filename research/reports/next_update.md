@@ -145,7 +145,7 @@ The directory is about 1 bit per posting. It's a simple version (plain 4-byte fi
 sampling it should cut that a lot. This is still sizes only: reading a block now touches a bounded amount, but
 interpolative decoding is slow and I haven't measured read cost.
 
-Last one, and the most interesting so far. I put your residual idea on top of the exceptions version: each doc
+This next one is the most interesting so far. I put your residual idea on top of the exceptions version: each doc
 stores (its superblock max minus its value), packed with exactly the same runs-of-32-with-exceptions code.
 Nothing else changed (same doc ids, same superblock maxes, no directory).
 
@@ -162,6 +162,31 @@ park the big ones as exceptions. Plain values don't have that shape. I haven't c
 it. The catch is reading: a doc's value now needs its superblock max (and that superblock's position in the list)
 first. A side effect I like: 32-doc superblocks now cost only about 68 MB more than 128-doc ones (it was 195 MB),
 so the tighter bounds are almost free in space. Sizes only, BP order only.
+
+Three more since then, same data, sizes only.
+
+First, the residual version with the directory from above added. You can now fetch one superblock (its max and its
+docs' values) without decoding the whole term.
+
+| superblock size | residuals + exceptions + directory | cost of the directory | vs SIMDBP rows |
+|---|---:|---:|---:|
+| 32 docs | 2.76 GB | +195 MB (+7.6 %) | 0.071 x |
+| 64 docs | 2.73 GB | +193 MB (+7.6 %) | 0.073 x |
+| 128 docs | 2.69 GB | +192 MB (+7.7 %) | 0.074 x |
+
+There's a catch I hadn't thought about before. Search reads all the superblock maxes of a term first, and this
+directory doesn't help with that, because which superblock each max belongs to is only known from the doc ids. Storing
+the superblock positions again should fix it for at most about 164 MB at 64 docs (estimate, not built yet).
+
+Second, clipping (Mackenzie et al.). I cut each list at value 64: one list has every doc with its value capped at 64,
+the other has only the docs above 64 and the extra amount. It's 399 MB bigger than not cutting, at every superblock
+size (3.01 GB vs 2.61 GB at 64 docs, no directory on either). About 22 % of docs are above 64, and their doc ids get
+stored twice. I know the paper is about speed and not size, and I've only tried this one cutoff.
+
+Third, alternating dense and sparse stretches with no bit-packing: one byte per doc where docs are dense, plain
+(position, value) entries of 3 bytes where they're sparse, with the boundaries picked to minimize bytes. It's 4.39 GB
+at 64 docs, so 0.117 x the SIMDBP rows but about 1.4 x the Elias-Fano version. I haven't read the preprint you
+pointed to yet, so this is only in its style, and I haven't tried compressing the sparse parts.
 
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
 directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use

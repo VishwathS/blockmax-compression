@@ -308,3 +308,21 @@ DONE, rc 0, 3 min 1 s (the benchmark itself reports 121.9 s). 28,638 terms, 8,84
 - A finer directory and compressed sparse stretches were out of scope and not added.
 
 ## Decisions
+
+### Decision 20261224-03
+id: 20261224-03
+decision: KEEP
+reason: gate and round trip pass, bytes equal the prediction; smallest format with random access to one superblock (directory +7.6 %), but reading all superblock maxima of a term still decodes its positions
+claim: provisional
+
+### Decision 20261224-04
+id: 20261224-04
+decision: KEEP
+reason: gate and round trip pass; negative size result, +398.9 MB vs bic_pfor32_sbd because documents above 64 are stored twice; cutoff 64 and this layout only
+claim: provisional
+
+### Decision 20261224-05
+id: 20261224-05
+decision: KEEP
+reason: gate and round trip pass; 4.385 GB at 64/1, below t56_bitmap only through a coarser directory; uncompressed variant in the style of the preprint
+claim: provisional
