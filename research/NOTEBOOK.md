@@ -265,6 +265,29 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    containers, which the raw row was meant to come before; (d) `read_superblock` checked against the full decode on real
    terms, longest included (today synthetic lists only), with bytes touched per fetch; (e) read cost (question 7).
 
+25. MORNING QUESTION (step back 2026-12-24): after 6 tasks, queue items 1-5 have each had a test and item 6 is on hold
+   (question 23), so program.md has no live queue. Proposed change: a new queue of (a) a fast block codec for positions,
+   (b) entropy-coded values as a size reference, (c) a T56 row with a fused directory, then the access simulator in a
+   supervised session. Default applied until you answer: run (a) to (c) in that order, as in question 18.
+
+## Step back 2026-12-24 (after 6 completed tasks)
+
+Learned (64/1, dense SIMDBP = 37.488 GB, size only, all provisional): clipping at 128 still loses (2.695 GB, 0.0719 x,
++79.9 MB vs uncut). Packing the sparse stretches gives 3.299 GB (0.088 x, 4.6 % above pef). Array-or-bitmap containers
+give 3.456 GB (0.092 x, 9.6 % above pef) but can read all superblock maxima directly. Bare best unchanged: 2.533 GB.
+Drift: no. Untested as real block-size-1 formats: OptPFD, Simple16/8b, VarintG8IU, plain EF (family 1), separate
+high/low lists (3), per-level codec choice (5), LACONIC (8, needs data). Clipping and alternating have had 2 tasks each, so no third tonight.
+Biggest unknown: read cost; not being worked on (needs the supervised simulator, question 7). For bytes: values, about
+half of the bare best (estimated 1.25 GB), and how far they sit above their entropy (unmeasured; task (b) below).
+Parker would ask: how close does a fast codec get to interpolative coding? Is our alternating layout the preprint's
+(no)? Can containers with packed values beat pef? Can any of these be searched fast (unknown)?
+program.md: yes, see question 25.
+Downgraded to provisional: the last step back's "clipping at 64 loses because positions are stored twice". The cost per
+duplicate was not constant (9.5 vs 11.1 bits, derived) and positions and values were never counted separately (21c).
+Next tasks: (1) OptPFD-style gaps in place of BIC positions in bic_pfor32_sbd, one change, because no fast codec has a
+row at block size 1; (2) entropy-coded values on the same stack, a reference for what value packing leaves behind;
+(3) T56 with a fused directory, family 4's second test. No further tuning of clipping, alternating or containers.
+
 ## Step back 2026-12-24 (after 3 completed tasks)
 
 Learned (64/1, dense SIMDBP = 37.488 GB, all size only): the smallest row that can fetch one superblock is now 2.726 GB
