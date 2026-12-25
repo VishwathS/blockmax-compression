@@ -1,4 +1,5 @@
 //! Impact clipping: `bic_pfor32_sbd` with each term's list cut in two at [`CUT`].
+//! The functions are generic over the cutoff so `clip128_bic_pfor32_sbd` shares them.
 //!
 //! `blocks` is: u32 byte length of the first list; the first list (every posting, value
 //! `min(v, CUT) - 1`); the second list (only postings with `v > CUT`, value `v - CUT - 1`).
@@ -12,7 +13,7 @@ use crate::bs1::{Bs1Format, Encoded, Posting, superblock_maxima};
 
 pub struct Clip64BicPfor32Sbd;
 
-/// Largest value the first list can hold.
+/// Largest value the first list can hold in this format.
 const CUT: u8 = 64;
 
 /// Splits the block bytes into the first and second list.
@@ -32,6 +33,71 @@ fn read_list(bytes: &[u8]) -> Vec<Posting> {
     read_values(&docs, values)
 }
 
+pub(super) fn encode<const CUT: u8>(sb: u32, postings: &[Posting]) -> Encoded {
+    let capped: Vec<Posting> = postings.iter().map(|&(d, v)| (d, v.min(CUT) - 1)).collect();
+    let above: Vec<Posting> = postings
+        .iter()
+        .filter(|p| p.1 > CUT)
+        .map(|&(d, v)| (d, v - CUT - 1))
+        .collect();
+
+    // Reserve four bytes for the first list's length and fill them in afterwards.
+    let mut blocks = vec![0; 4];
+    write_list(&capped, &mut blocks);
+    let len = (blocks.len() - 4) as u32;
+    blocks[..4].copy_from_slice(&len.to_le_bytes());
+    write_list(&above, &mut blocks);
+
+    let mut superblocks = Vec::new();
+    pef_vpack32::write_values(&superblock_maxima(postings, sb), &mut superblocks);
+    Encoded {
+        blocks,
+        superblocks,
+    }
+}
+
+/// Returns an empty list if the two lists contradict each other.
+pub(super) fn decode_blocks<const CUT: u8>(enc: &Encoded) -> Vec<Posting> {
+    let (first, second) = split(&enc.blocks);
+    let mut out = read_list(first);
+    let above = read_list(second);
+    // Both lists are sorted by document, so one forward walk finds every match.
+    let mut i = 0;
+    for &(doc, excess) in &above {
+        while i < out.len() && out[i].0 < doc {
+            i += 1;
+        }
+        // The first list must have this document, stored at the cap (CUT - 1).
+        if out.get(i) != Some(&(doc, CUT - 1)) {
+            return Vec::new();
+        }
+        let Some(value) = excess.checked_add(CUT) else {
+            return Vec::new();
+        };
+        // `value` is now one below the real value, like the rest of the list.
+        out[i].1 = value;
+        i += 1;
+    }
+    // Undo the "minus one" of the stored values.
+    for p in &mut out {
+        let Some(value) = p.1.checked_add(1) else {
+            return Vec::new();
+        };
+        p.1 = value;
+    }
+    out
+}
+
+/// The same for every cutoff: superblock numbers come from the first list.
+pub(super) fn decode_superblocks(sb: u32, enc: &Encoded) -> Vec<Posting> {
+    let (mut docs, _) = positions(split(&enc.blocks).0);
+    for doc in &mut docs {
+        *doc /= sb;
+    }
+    docs.dedup();
+    pef_vpack32::read_values(&docs, &enc.superblocks)
+}
+
 impl Bs1Format for Clip64BicPfor32Sbd {
     fn name(&self) -> &'static str {
         "clip64_bic_pfor32_sbd"
@@ -42,67 +108,15 @@ impl Bs1Format for Clip64BicPfor32Sbd {
     }
 
     fn encode(&self, _docs: u32, sb: u32, postings: &[Posting]) -> Encoded {
-        let capped: Vec<Posting> = postings.iter().map(|&(d, v)| (d, v.min(CUT) - 1)).collect();
-        let above: Vec<Posting> = postings
-            .iter()
-            .filter(|p| p.1 > CUT)
-            .map(|&(d, v)| (d, v - CUT - 1))
-            .collect();
-
-        // Reserve four bytes for the first list's length and fill them in afterwards.
-        let mut blocks = vec![0; 4];
-        write_list(&capped, &mut blocks);
-        let len = (blocks.len() - 4) as u32;
-        blocks[..4].copy_from_slice(&len.to_le_bytes());
-        write_list(&above, &mut blocks);
-
-        let mut superblocks = Vec::new();
-        pef_vpack32::write_values(&superblock_maxima(postings, sb), &mut superblocks);
-        Encoded {
-            blocks,
-            superblocks,
-        }
+        encode::<CUT>(sb, postings)
     }
 
-    /// Returns an empty list if the two lists contradict each other.
     fn decode_blocks(&self, _docs: u32, _sb: u32, enc: &Encoded) -> Vec<Posting> {
-        let (first, second) = split(&enc.blocks);
-        let mut out = read_list(first);
-        let above = read_list(second);
-        // Both lists are sorted by document, so one forward walk finds every match.
-        let mut i = 0;
-        for &(doc, excess) in &above {
-            while i < out.len() && out[i].0 < doc {
-                i += 1;
-            }
-            // The first list must have this document, stored at the cap (CUT - 1).
-            if out.get(i) != Some(&(doc, CUT - 1)) {
-                return Vec::new();
-            }
-            let Some(value) = excess.checked_add(CUT) else {
-                return Vec::new();
-            };
-            // `value` is now one below the real value, like the rest of the list.
-            out[i].1 = value;
-            i += 1;
-        }
-        // Undo the "minus one" of the stored values.
-        for p in &mut out {
-            let Some(value) = p.1.checked_add(1) else {
-                return Vec::new();
-            };
-            p.1 = value;
-        }
-        out
+        decode_blocks::<CUT>(enc)
     }
 
     fn decode_superblocks(&self, _docs: u32, sb: u32, enc: &Encoded) -> Vec<Posting> {
-        let (mut docs, _) = positions(split(&enc.blocks).0);
-        for doc in &mut docs {
-            *doc /= sb;
-        }
-        docs.dedup();
-        pef_vpack32::read_values(&docs, &enc.superblocks)
+        decode_superblocks(sb, enc)
     }
 }
 
@@ -178,6 +192,18 @@ mod tests {
         // An amount that would give a value above 255 is rejected.
         *enc.blocks.last_mut().unwrap() = 191;
         assert_eq!(Clip64BicPfor32Sbd.decode_blocks(DOCS, 64, &enc), []);
+    }
+
+    /// Bytes taken from the encoder before it was made generic over the cutoff.
+    #[test]
+    fn golden_bytes() {
+        let list = [(3, 1), (10, 64), (11, 65), (500, 255)];
+        let enc = Clip64BicPfor32Sbd.encode(DOCS, 64, &list);
+        let expected: &[u8] = &[
+            14, 0, 0, 0, 4, 0, 0, 0, 244, 3, 3, 9, 6, 0, 6, 192, 255, 255, 2, 0, 0, 0, 244, 3, 2,
+            11, 0, 16, 193, 23,
+        ];
+        assert_eq!(enc.blocks, expected);
     }
 
     #[test]
