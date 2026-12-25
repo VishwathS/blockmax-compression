@@ -9,320 +9,157 @@ orchestrator copies this whole file to `handoffs/<id>.md` for every task of the 
 
 ## Queue
 
-### Task 20261224-06
-id: 20261224-06
-expected_minutes: 6
-hard_limit_minutes: 18
+### Task 20261225-01
+id: 20261225-01
+expected_minutes: 8
+hard_limit_minutes: 24
 geometry: 32/1,64/1,128/1
 
-Format name to register: `clip128_bic_pfor32_sbd` (file `src/bs1/formats/clip128_bic_pfor32_sbd.rs`).
-Benchmark: `bs1_bench --format clip128_bic_pfor32_sbd --sb 32,64,128`.
+Format name to register: `optpfd_pfor32_sbd` (file `src/bs1/formats/optpfd_pfor32_sbd.rs`).
+Benchmark: `bs1_bench --format optpfd_pfor32_sbd --sb 32,64,128`.
 
-1. Question. Does cutting each term's list in two at a value of 128, instead of 64, still cost space, and does the cost
-   shrink in proportion to the number of documents stored twice? This is the second cutoff that item 3 of Vishwath's
-   queue asks for (term impact decomposition by clipping, Mackenzie et al. 2022).
+1. Question. How many bytes does it cost to store document positions with a simpler block codec (OptPFD) instead of
+   binary interpolative coding, the smallest but slowest position coder we have? No such codec has a measured row at
+   block size 1. Serves the goal: it prices a position coder that search might afford.
 
-2. Hypothesis and mechanism. Every document above the cutoff has its position stored twice, and its first-list value
-   still has to say "at the cap". At cutoff 64 that was 22.5 % of the postings and the net loss was 9.5 bits for each
-   of them. From the measured value histogram, 57,383,123 of 1,500,950,638 postings (3.8 %) are above 128. If the loss
-   per duplicated posting is about the same, the loss falls about six times. It should stay a loss, because patched
-   chunks already keep large values apart without storing a second position.
+2. Hypothesis and mechanism. OptPFD stores the gaps between neighbouring documents. In each block of 128 postings it
+   picks one bit width, packs the low bits of every gap at that width, and stores the few larger gaps separately as
+   exceptions. Decoding is a plain unpack, a patch loop and a running sum, with no recursion. It should be larger than
+   interpolative coding, because one width serves a whole block that mixes dense runs and jumps, while interpolative
+   coding adapts at every document. This lab version also pays a 4-byte header per block (0.25 bits per posting).
 
-3. Prediction, written before the run. Scaling: 57.38 M postings x 9.5 bits / 8 = 68 MB. Cross-check by parts
-   (estimated): second-list positions about 9 bits each = 65 MB, second-list values about 6 bits = 43 MB, first-list
-   values about 40 MB cheaper; net 68 MB.
-   blocks= about 2,347 MB (range 2,309 to 2,400) against 2,279,086,539 for `bic_pfor32_sbd`, the same at every S.
+3. Prediction, written before the run. Positions cost 5.04 bits per posting with interpolative coding and 6.07 with
+   the lab's partitioned Elias-Fano (both estimated by subtraction). OptPFD: about 6.0 bits, range 5.6 to 6.6 (a
+   judgement, not a model). One bit per posting is 187.6 MB, so the block level grows by about 180 MB (105 to 293).
+   blocks= about 2,459 MB (range 2,384 to 2,572) against 2,279,086,539 for `bic_pfor32_sbd`, the same at every S.
    superblocks= exactly 442,673,956 / 335,662,805 / 247,531,755 at 32 / 64 / 128.
-   Total about 2,790 / 2,683 / 2,595 MB.
+   Total about 2,902 / 2,795 / 2,707 MB.
 
-4. What changes, what stays fixed. Baseline: `clip64_bic_pfor32_sbd` (20261224-04). Only the cutoff changes, 64 to 128.
-   The layout is the same: u32 byte length of the first list; first list of all postings with value min(v, 128) - 1;
-   second list of the postings with v > 128 with value v - 129. A value of exactly 128 is only in the first list.
-   Superblock level unchanged. Preferred implementation: move the body of `clip64_bic_pfor32_sbd.rs` into functions
-   generic over `const CUT: u8`, called by both formats, with the bytes of clip64 unchanged and none of its tests
-   weakened.
-   Unit tests: empty term; one posting with value 1, 127, 128, 129, 255; all values at most 128 (second list empty);
-   all above 128; random; superblocks equal `bic_pfor32_sbd`; a corrupted second-list value changes the decode; clip64
-   output is still pinned (for example by a small golden byte vector taken before the change).
+4. What changes, what stays fixed. Baseline: `bic_pfor32_sbd` (20261216-05). Only the payload of each position block
+   changes. Keep the u32 posting count, blocks of 128, and the two varints per block (last document as a gap from
+   `lo`, payload byte length). The payload becomes `lab::optpfd::pfd_encode` of the gaps of the block's other documents:
+   each document minus the previous one minus 1, the first one minus `lo`. The last document's gap is not stored again,
+   as in the baseline. A block with one posting has an empty payload (length 0). Block values (`bic_pfor32_sbd::
+   write_values` / `read_values`), derived superblock positions and the superblock level are unchanged; make existing
+   helpers `pub(super)` where needed. `pfd_decode` may read a word past its input: decode from a zero-padded copy or
+   guard it, and do not store padding. Do not change what `src/lab/optpfd.rs` writes.
+   Unit tests: empty term; one posting (document 0 and the last document); 127, 128, 129 and 257 postings; a fully
+   dense run; one very large gap in a dense block; random lists; blocks= identical for S = 32, 64, 128; superblocks and
+   the value bytes equal `bic_pfor32_sbd`; a corrupted gap changes the decode.
 
-5. Measurement and baseline. Exact bytes and round trip of all terms. Lead with the difference from `bic_pfor32_sbd` at
-   each S, then from `clip64_bic_pfor32_sbd`, then dense `simdbp`. Give the net loss in bits per posting above the cutoff
-   (blocks= difference x 8 / 57,383,123) next to the 9.5 bits at cutoff 64. No directory is counted.
+5. Measurement and baseline. Exact bytes and round trip of all terms. Lead with the blocks= difference from
+   `bic_pfor32_sbd`, in MB and in bits per posting (difference x 8 / 1,500,950,638): positions are the only change, so
+   it is a measured difference. Then dense `simdbp`, `pef`, and the bare best `bic_pfor32_sbd_res`. No directory is
+   counted.
 
-6. Success (as a measurement): round trip on all terms, superblocks= unchanged, blocks= identical at every S and in the
-   range. As a size method it succeeds only if it beats `bic_pfor32_sbd` by 2 % (52 MB at 64/1). If the loss per
-   duplicated posting is far from 9.5 bits, the "duplicated positions" explanation is incomplete, and the report should
-   say so. Two cutoffs do not prove a curve. Below 2,279 MB would be a surprise: check for missing bytes first. Stop: no
-   third cutoff.
+6. Success (as a measurement): round trip on all terms, superblocks= exact, blocks= identical at every S. As a
+   candidate for a searchable layout it is interesting if the extra cost is at most 190 MB (about 1 bit per posting, no
+   worse than lab partitioned Elias-Fano). Above 293 MB, the "one width per 128" loss is larger than assumed. Smaller
+   than the baseline would be a surprise: check for missing bytes first. Do not claim it is faster: nothing here
+   measures read cost. Stop: no tuning of block size or header.
 
-7. Run time. clip64 took 189 s in the benchmark, 4 minutes for the whole job; planned 6.
+7. Run time. `bic_pfor32_sbd` took 163 s in the benchmark. The encoder tries every width for each block, so planned 8.
 
-### Task 20261224-07
-id: 20261224-07
+### Task 20261225-02
+id: 20261225-02
+expected_minutes: 8
+hard_limit_minutes: 24
+geometry: 32/1,64/1,128/1
+
+Format name to register: `bic_huff_sbd` (file `src/bs1/formats/bic_huff_sbd.rs`).
+Benchmark: `bs1_bench --format bic_huff_sbd --sb 32,64,128`.
+
+1. Question. How many bytes do our packed value chunks leave on the table, compared with a per-term Huffman code? Values
+   are about half of the smallest index and we have no entropy-coded reference for them. This row is a yardstick for
+   value coders, not a proposed layout.
+
+2. Hypothesis and mechanism. A Huffman code gives frequent values short codes and rare values long ones, so it follows
+   the real distribution of a term's values. Packing charges every value in a chunk the same width apart from its
+   exceptions. Small values are common here (27 % of postings are below 16), so Huffman should win. It ignores the
+   order of the postings, so if neighbouring values are strongly alike, chunk packing recovers part of that gap.
+
+3. Prediction, written before the run. The entropy of the value histogram over all terms together
+   (`results/bs1/study.tsv`) is about 6.83 bits, a hand calculation from its bit-length classes. A code per term cannot
+   have a higher entropy on average than one shared by all terms. Guess for the per-term entropy: about 6.55 bits,
+   plus about 0.03 for whole-bit codes and at most 0.02 for the code tables, so about 6.6 bits against about 7.11 for
+   patched chunks (estimated by subtraction).
+   Block level: about 96 MB smaller. blocks= about 2,183 MB (range 2,127 to 2,240) against 2,279,086,539 for
+   `bic_pfor32_sbd`, the same at every S. superblocks= exactly 442,673,956 / 335,662,805 / 247,531,755.
+   Total about 2,626 / 2,519 / 2,431 MB. At 128/1 that would be below the bare best (2,500,637,523 B); at 64/1
+   (2,533,138,152 B) it would be close to a tie.
+
+4. What changes, what stays fixed. Baseline: `bic_pfor32_sbd` (20261216-05). Only the block-level value stream changes.
+   After the unchanged position bytes, a non-empty term stores: one byte M (its largest value); the code lengths of
+   values 1..=M as 4-bit numbers, two per byte, 0 = value not used; then one canonical Huffman code per posting in
+   posting order, padded to a byte at the end of the term. Code lengths are limited to 15 bits and optimal under that
+   limit (package-merge). A term with a single distinct value uses length 1. The decoder rebuilds the codes from the
+   lengths; a lookup table built per call is fine. Positions and the superblock level are unchanged. No fallback to
+   another coder and no use of the superblock maxima.
+   Unit tests: empty term; one posting with value 1 and with 255; one distinct value many times; all 255 values equally
+   often; very skewed counts (Fibonacci-like) that would need more than 15 bits without the limit; code lengths satisfy
+   the Kraft equality when there are at least two symbols; random lists; the position prefix and superblocks equal
+   `bic_pfor32_sbd`; blocks= identical for S = 32, 64, 128; a flipped code bit changes the decode.
+
+5. Measurement and baseline. Exact bytes and round trip of all terms. Lead with the blocks= difference from
+   `bic_pfor32_sbd` in MB and bits per value (difference x 8 / 1,500,950,638), then the bare best `bic_pfor32_sbd_res`
+   at each S, then dense `simdbp` and `pef`. The benchmark has no counters, so the share of the code tables is only
+   bounded: at most 129 bytes x 28,638 terms = 3.7 MB.
+
+6. Success (as a measurement): round trip on all terms, superblocks= exact, blocks= identical at every S. If it saves
+   more than 52 MB (2 % of the 64/1 total), packed chunks are a weak baseline for values and earlier value gains should
+   be described that way. If it saves less than 20 MB or loses, neighbouring values are alike enough that chunk widths
+   already capture most of it. Above 2,240 MB: check the code construction first. State in the report that
+   it has no way to reach a value without decoding the term's codes from the start, and that this is an upper bound on
+   the per-term entropy, not a lower limit for coders that use context. Stop: no residuals and no context models here.
+
+7. Run time. The baseline took 163 s; bit-serial decoding of 1.5 billion codes adds to that, so planned 8.
+
+### Task 20261225-03
+id: 20261225-03
 expected_minutes: 6
 hard_limit_minutes: 18
 geometry: 32/1,64/1,128/1
 
-Format name to register: `alt_dense_packed_sparse` (file `src/bs1/formats/alt_dense_packed_sparse.rs`).
-Benchmark: `bs1_bench --format alt_dense_packed_sparse --sb 32,64,128`.
+Format name to register: `t56_fdir` (file `src/bs1/formats/t56_fdir.rs`).
+Benchmark: `bs1_bench --format t56_fdir --sb 32,64,128`.
 
-1. Question. In the alternating dense and sparse layout, how much space is saved by compressing the sparse postings and
-   leaving the dense stretches as plain bytes? This is the optional part of item 4 of Vishwath's queue. As before, the
-   preprint (arXiv 2611.28555) is not in the repo, so the report must say "in the style of".
+1. Question. What does the current best 128/8 layout (sparse/dense groups with a fused directory) cost at block size 1
+   when it is really encoded and measured? So far that number (6.939 GB at 64/1) is a size model, yet it is our
+   comparison closest to Parker's own hybrid.
 
-2. Hypothesis and mechanism. In `alt_dense_sparse` each sparse posting costs 24 bits (2-byte slot, 1-byte value).
-   Neighbouring sparse postings are close together, so the gap between them fits in far fewer than 16 bits. Packing
-   gaps and values in chunks of 32, each at the width of its largest entry, should bring a sparse posting to about 17
-   bits. Because sparse postings get cheaper, dense stretches are then worth it only where more than about half
-   the documents are present, instead of a third, so the split has to be chosen again with the new price.
+2. Hypothesis and mechanism. Each level of a term is cut into groups of 256 slots. A group is stored as (position,
+   value) byte pairs if it has at most 56 nonzeros and the pairs are smaller, otherwise bit-packed. The fused directory
+   keeps everything needed to find 32 groups in one 100-byte record, so a read needs only the record and the group. It
+   has entries for empty groups too. At block size 1 only 18 % of document groups are occupied, so most directory bytes
+   describe nothing: about 3.09 GB of directory against 3.08 GB of data at the document level.
 
-3. Prediction, written before the run. From the measured occupancy histogram, 395.3 M postings sit in 17.19 M aligned
-   32-document spans that are at least half full: 550 MB as dense bytes. The other 1,105.7 M postings cost about 17.1
-   bits (gap about 9.5, value about 7.4, chunk header 0.25; the gap width is a guess) = about 2,366 MB. Sum 2,916 MB;
-   free boundaries saved about 3 % last time, so blocks= about 2,850 MB (range 2,600 to 3,150), the same at every S,
-   against 3,664,442,388 for `alt_dense_sparse`.
-   superblocks= about 780 / 560 / 390 MB at 32 / 64 / 128 (64/1 range 480 to 640) against 1,005.7 / 720.6 / 498.0 MB.
-   Total at 64/1 about 3.41 GB (range 3.1 to 3.8).
+3. Prediction, written before the run, exact to the byte (BS1_1 and BS1_2 models): each row costs 48 bytes + 100 bytes
+   per started 32 groups + the group payload.
+   blocks= 6,172,531,606 at every S. superblocks= 1,068,466,260 / 766,039,074 / 534,996,462 at 32 / 64 / 128.
+   Total 7,240,997,866 / 6,938,570,680 / 6,707,528,068 B.
 
-4. What changes, what stays fixed. Baseline: `alt_dense_sparse` (20261224-05). Same regions of 65,536 slots, same u16
-   region count, same 10-byte table entries, same 6-byte stretch headers, same plain dense bytes, same layout at both
-   levels. Two changes that belong together:
-   - Sparse storage. In each region body, the sparse slots and values are replaced by one stream. Take all sparse
-     postings of the region in slot order, in chunks of 32 (the last may be shorter). First one header byte per chunk:
-     low 5 bits = gap width g (0 to 16), high 3 bits = value width minus 1 (value width 1 to 8). Then, chunk after chunk
-     in one bit stream (least significant bit first): the chunk's gaps at g bits each, then its values at the value
-     width. Gap = slot - previous sparse slot - 1; for the region's first sparse posting it is the slot itself. Gaps run
-     across dense stretches. Pad to a whole byte only at the end of the region's stream.
-     Body order: stretch headers, chunk header bytes, bit stream, dense bytes. The number of sparse postings is T plus
-     the stretch headers' "before" counts, and the stream length follows from the chunk headers, so nothing else is
-     stored.
-   - Split price. The same two-state pass, with a fixed price of 2 bytes per sparse posting instead of 3. The pass is
-     now a rule of thumb, not an exact minimum, because the true price depends on the chunk; say so in the report. Do not
-     tune the price.
-   Leave `alt_dense_sparse.rs` output unchanged; sharing its split function with the price as a parameter is fine.
-   Unit tests: empty; one posting at slot 0 and at slot 65,535; a full region; a stretch crossing a region boundary; 1,
-   31, 32, 33 and 64 sparse postings; g = 0 (runs of consecutive sparse postings, such as 3 in a row) and g = 16; dense
-   stretches between sparse postings of one chunk; random at 1 %, 33 %, 50 %, 90 %; one small region checked against
-   hand-written bytes.
+4. What changes, what stays fixed. Baseline: `t56_bitmap` (20261216-02). Only the directory changes; the group payload
+   bytes and the sparse/dense rule are the same. Row layout: 16-byte header (row length in slots as u32, payload bytes
+   as u32, 8 zero bytes); one 100-byte record per started 32 groups: u32 start of the record's first payload in
+   2-byte words, 32 kind bytes (0 = empty, 1-8 = packed at that width, 8 + count = pairs), 32 u16 word offsets from that
+   start; the payload; 32 zero bytes. The last record is padded with empty entries. A term with no postings still
+   stores its full directory, as in the model. Both levels use the same layout. The decoder must find each group through
+   its record, not by walking the payload. Preferred implementation: share the group encode and decode code with
+   `t56_bitmap.rs`, whose output must not change and whose tests must not be weakened.
+   Unit tests: empty term; 1, 32 and 33 groups; a partial last group; counts of 56 and 57; the tie between pairs and
+   packing (15 and 16 ones); a full record of 8-bit packed groups (largest relative offset); random lists; row length
+   equals the formula in item 3; payload bytes equal those of `t56_bitmap`.
 
-5. Measurement and baseline. Exact bytes per level and round trip of all terms. Lead with the difference from
-   `alt_dense_sparse`, block and superblock level separately; then `pef` (3,152 MB at 64/1; it has no directory); then
-   dense `simdbp`; then `bic_pfor32_sbd_res` as the bare best. If a unit test or debug counter can cheaply give the
-   number of sparse postings on synthetic data, do not present it as a full-data figure.
-   Directory: the table reaches only a 65,536-slot region. Inside it a reader walks stretch headers and now also decodes
-   gaps from the region's start, so a read is more expensive than in the baseline. Read cost is not measured.
+5. Measurement and baseline. Exact bytes and round trip of all terms. Lead with dense `simdbp` (39.190 / 37.488 /
+   36.440 GB), then `t56_bitmap` (4.810 / 4.529 / 4.305 GB; the difference is directory bytes only), then `pef`.
 
-6. Success: round trip on all terms, blocks= identical at every S and in the range. The compression is worth it for size if
-   blocks= falls by at least 10 % (366 MB). Below pef's block level (2,640 MB) would make this family competitive with
-   the plain position coders. Failure: a round-trip failure, or blocks= above 3,664 MB (the packing or the split is then
-   wrong). The run changes packing and split price together, so do not split the saving between them. Stop: no patched
-   chunks, no finer directory, no second price.
+6. Success: round trip on all terms and equality with the model at both levels and every S. Any difference is a finding:
+   report which level and how many bytes per row, and do not adjust the format to match. This is a reference row and
+   cannot become the best. Our layout follows the lab's description of the fused directory; it is not checked byte for
+   byte against Parker's code, so the report must not call it Parker's format. Stop: no other threshold.
 
-7. Run time. `alt_dense_sparse` took 122 s, 3 minutes for the whole job; planned 6.
-
-### Task 20261224-08
-id: 20261224-08
-expected_minutes: 6
-hard_limit_minutes: 18
-geometry: 32/1,64/1,128/1
-
-Format name to register: `sb_containers` (file `src/bs1/formats/sb_containers.rs`).
-Benchmark: `bs1_bench --format sb_containers --sb 32,64,128`.
-
-1. Question. What does an index cost if every occupied superblock stores its documents either as a short array of
-   positions or as a bitmap, whichever is smaller, and every superblock maximum can be read without touching the document
-   level? This is item 5 of Vishwath's queue (array-or-bitmap containers, as in Roaring bitmaps: Chambi, Lemire, Kaser
-   and Godin 2016), a method family with no measured row here yet.
-
-2. Hypothesis and mechanism. Inside a superblock of S documents a position fits in one byte, and a bitmap costs S/8 bytes
-   whatever it holds. So an array wins below S/8 documents and a bitmap wins from there on. At 64/1 half the occupied
-   superblocks hold one document (one byte), while the clustered ones that the document order creates hit the 8-byte
-   limit. Unlike the smallest formats here, superblock numbers are stored, not derived, so a search can read all
-   superblock maxima of a term directly. The question is what that convenience costs.
-
-3. Prediction, written before the run. The block level is exact arithmetic from the measured occupancy histogram: sum
-   over occupied superblocks of min(documents, S/8), plus one byte per value (1,500,950,638):
-   - 32/1: 924,934,550 + values = blocks= 2,425,885,188
-   - 64/1: 975,751,660 + values = blocks= 2,476,702,298
-   - 128/1: 1,016,714,959 + values = blocks= 2,517,665,597
-   Superblock level: 2 bytes (maximum, count) for each of 462,324,076 / 347,872,002 / 254,622,657 occupied superblocks,
-   which is exact, plus superblock numbers and chunk entries, which are estimated: about 1,415 / 1,016 / 715 MB
-   (ranges 1,200 to 1,727 / 880 to 1,214 / 620 to 850; the upper ends are hard bounds, up to rounding).
-   Total about 3.84 / 3.49 / 3.23 GB, against 4.529 GB at 64/1 for `t56_bitmap`.
-
-4. What changes, what stays fixed. A new layout with raw one-byte values; no bit-packing, residuals or patching. All
-   integers little-endian. A chunk is 256 consecutive superblocks; only chunks with a posting are stored.
-   An empty term is 0 bytes at both levels. Otherwise `superblocks` is:
-   - u16: number of stored chunks;
-   - one 11-byte entry per stored chunk: u16 chunk number; u8 n - 1, where n is its number of occupied superblocks;
-     u32 byte offset of the chunk's body in `superblocks`; u32 byte offset of the chunk's body in `blocks`;
-   - one body per chunk: the occupied superblocks' numbers inside the chunk, as an array of n bytes if n < 32, otherwise
-     as a 32-byte bitmap (least significant bit first); then n bytes of maxima; then n bytes of (documents - 1).
-   `blocks` holds one body per chunk: first one container per occupied superblock, in order, then the raw values of all
-   the chunk's postings in document order. A container for k documents is k bytes of offsets inside the superblock if
-   k < S/8, otherwise a bitmap of S/8 bytes. The kind follows from k, so no flag is stored.
-   To fetch one superblock: find its chunk entry, find its number in the chunk, then add up the container sizes and
-   document counts of the superblocks before it (at most 255 count bytes). No posting before it is decoded.
-   `decode_superblocks` must use only `enc.superblocks`.
-   Unit tests: empty; one posting at document 0 and at the last document; superblocks with S/8 - 1, S/8, S/8 + 1 and S
-   documents; chunks with 31, 32 and 256 occupied superblocks; a gap of whole empty chunks; a short last superblock;
-   random at 1 %, 33 %, 90 %; encoded lengths equal the formula above; `decode_superblocks` still works when `enc.blocks`
-   is emptied; one small term checked against hand-written bytes. Also a `read_superblock` helper that returns one
-   superblock's maximum and postings through the entries, checked against the full decode for every superblock of the
-   synthetic lists.
-
-5. Measurement and baseline. Exact bytes per level and round trip of all terms. Lead with `t56_bitmap` (also finds a group
-   without decoding earlier postings and also stores its superblock level separately; its groups are 256 documents), then
-   `bic_pfor32_sbd_res_dir` (smallest format that can fetch one superblock, but it decodes all positions to read all
-   maxima), then dense `simdbp`. State both abilities separately: fetch one superblock, and read all maxima of a term.
-   Bytes only; read cost is not measured.
-
-6. Success: round trip on all terms and blocks= equal to the three predicted numbers to the byte. As a method it is worth
-   keeping in view if the 64/1 total is below `t56_bitmap` by 10 % (at most 4.076 GB). Failure: a round-trip failure, or
-   blocks= off by any amount (then the layout or my arithmetic differs; find out which before reporting). Stop: do not
-   compress values, maxima or counts in this task; the raw row has to exist first.
-
-7. Run time. No bit coding; `t56_bitmap` took 96 s for the same three geometries. Planned 6 for the whole job.
+7. Run time. `t56_bitmap` took 96 s in the benchmark; this writes about 2.4 GB more, so planned 6.
 
 ## Reports
 
-### Report 20261224-06
-id: 20261224-06
-branch: exp/20261224-06
-commit: d73eebe
-format: clip128_bic_pfor32_sbd
-
-##### What it stores
-- Each term's list is cut at value 128. `blocks` holds a u32 length of the first list, then two lists.
-- First list: every posting, with value min(v, 128). Second list: only postings with v > 128, with the excess over 128.
-- Both lists use BIC positions and patched 32-value chunks. Superblocks are the same as in `bic_pfor32_sbd`.
-- Code is shared with `clip64_bic_pfor32_sbd`, with the cutoff as a parameter.
-
-##### Tests and job
-- Unit-test gate: PASS. All suites passed (87 lib tests, including the new format's); 1 opt-in stress test ignored.
-- Job: DONE, rc 0, 3 min 0 s (benchmark 171.9 s over 28,638 terms, 1,500,950,638 postings).
-
-##### Measured rows (excluding term dictionary; no directory counted)
-| geometry | total bytes | bits/posting | round trip | blocks bytes | superblock bytes |
-|---|---|---|---|---|---|
-| 32/1 | 2,801,703,799 | 14.9330 | yes | 2,359,029,843 | 442,673,956 |
-| 64/1 | 2,694,692,648 | 14.3626 | yes | 2,359,029,843 | 335,662,805 |
-| 128/1 | 2,606,561,598 | 13.8929 | yes | 2,359,029,843 | 247,531,755 |
-
-##### Against baselines (computed from the recorded rows)
-- vs `bic_pfor32_sbd`: +79,943,304 B at every S (+2.94 % / +3.06 % / +3.16 % at 32 / 64 / 128). Size criterion (2 % smaller) not met.
-- vs `clip64_bic_pfor32_sbd`: 318,983,059 B smaller at every S.
-- vs `simdbp` at 64/1 (37,488,350,432 B): about 13.9 times smaller.
-- Net loss per posting above the cutoff: 11.15 bits (79,943,304 x 8 / 57,383,123), against 9.5 bits at cutoff 64.
-
-##### Against the prediction
-- superblocks: exactly as predicted. blocks: identical at every S, 2,359 MB, inside the 2,309 to 2,400 range but
-  12 MB above the 2,347 MB point estimate. Totals are likewise about 12 MB above the predicted 2,790 / 2,683 / 2,595 MB.
-
-##### Surprising or unfinished
-- The loss shrank by about 4.0 times (319 + 80 = 399 MB at cutoff 64, 80 MB at 128), less than the predicted 6 times,
-  because the loss per duplicated posting rose from 9.5 to 11.15 bits (about 17 % higher).
-- So a fixed cost per duplicated position does not fully explain it. The cause was not measured (positions vs values
-  were not split out). Two cutoffs do not establish a curve.
-- The posting count above 128 (57,383,123) is the task's figure from the value histogram, not recounted here.
-
-### Report 20261224-07
-id: 20261224-07
-branch: exp/20261224-07
-commit: 05f3053
-format: alt_dense_packed_sparse
-
-Stores (in the style of the preprint's alternating dense/sparse layout, not a reproduction): a table of 65,536-slot regions.
-Dense stretches are plain bytes, one per slot. The other (sparse) postings are slot gaps and values, bit-packed in chunks of
-32 at each chunk's largest width. Same layout for blocks and superblocks. The dense/sparse split uses a fixed price of
-2 bytes per sparse posting (baseline: 3), so it is a rule of thumb, not an exact minimum.
-
-Tests: unit-test gate PASS (261 passed, 0 failed, 1 ignored), including the 8 new tests for this format.
-Job: DONE, rc 0, 3 min 0 s (benchmark itself 127.8 s); 28,638 terms, 1,500,950,638 postings.
-
-Measured (summary.json):
-| geometry | total bytes | block bytes | superblock bytes | bits/posting | round trip |
-|---|---|---|---|---|---|
-| 32/1 | 3,500,903,961 | 2,741,245,247 | 759,658,714 | 18.6597 | yes |
-| 64/1 | 3,298,530,428 | 2,741,245,247 | 557,285,181 | 17.5810 | yes |
-| 128/1 | 3,137,371,451 | 2,741,245,247 | 396,126,204 | 16.7220 | yes |
-
-Against alt_dense_sparse (20261224-05):
-- Blocks, same at every S: -923,197,141 B (-25.2 %).
-- Superblocks at 32 / 64 / 128: -246.1 / -163.4 / -101.8 MB.
-- Total at 64/1: -1,086,549,291 B (-24.8 %).
-
-Against other rows in results.tsv at 64/1:
-- pef (3,152,205,848): +146.3 MB (+4.6 %); blocks +100.8 MB, superblocks +45.5 MB. This format is still larger.
-- simdbp, dense (37,488,350,432): about 11.4 times smaller.
-- bic_pfor32_sbd_res (2,533,138,152): +765.4 MB (1.30 x).
-
-Against the prediction: blocks 2,741 MB (predicted about 2,850, range 2,600-3,150), total at 64/1 3.30 GB (predicted
-about 3.41, range 3.1-3.8). Superblocks 760 / 557 / 396 MB (predicted about 780 / 560 / 390). All consistent.
-The 10 % block saving that would make compression worthwhile was met; blocks did not get below pef's 2,640 MB.
-
-Limits and unfinished:
-- Packing and split price changed together, so the saving cannot be divided between them.
-- The number of sparse postings and their actual cost in bits were not measured on the full data.
-- Read cost is not measured. A read walks stretch headers and decodes gaps from the region's start (this decoder unpacks
-  the whole region), so it should cost more than in the baseline.
-- Size only; no patched chunks, finer directory or second price were tried. Term dictionary is excluded from the bytes.
-
-### Report 20261224-08
-id: 20261224-08
-branch: exp/20261224-08
-commit: cfb76ad
-format: sb_containers
-
-Stores: for each occupied superblock, its documents as a one-byte-per-document array (fewer than S/8 documents) or
-an S/8-byte bitmap, plus raw one-byte values. Superblock numbers, maxima and counts are kept separately, in chunks
-of 256 superblocks with an 11-byte entry each. No bit-packing or compression of values.
-
-Tests: unit-test gate PASS (1 stress test ignored by design). The five sb_containers tests pass: empty and single
-postings; container thresholds and short last superblock; chunk sizes and empty chunks; random densities; hand-written
-bytes. They check lengths, round trip, maxima with `blocks` emptied, and `read_superblock`.
-
-Job: DONE, rc 0, 3 min 1 s total (benchmark 136.6 s); 28,638 terms, 1,500,950,638 postings.
-
-| geometry | total bytes | block bytes | superblock bytes | bits/posting | round trip |
-|---|---|---|---|---|---|
-| 32/1 | 3,801,040,943 | 2,425,885,188 | 1,375,155,755 | 20.2594 | yes |
-| 64/1 | 3,455,593,380 | 2,476,702,298 | 978,891,082 | 18.4182 | yes |
-| 128/1 | 3,199,697,065 | 2,517,665,597 | 682,031,468 | 17.0542 | yes |
-
-Against the task's prediction: block bytes match all three numbers exactly. Superblock bytes (1,375 / 979 / 682 MB)
-are inside the predicted ranges, a little under the point estimates (1,415 / 1,016 / 715 MB).
-
-At 64/1, from earlier runs' summaries:
-- `t56_bitmap` 4,528,985,455 B: this format is 23.7 % smaller, so the success bar (at most 4.076 GB) is met.
-- `bic_pfor32_sbd_res_dir` 2,726,484,668 B: this format is 26.7 % larger.
-- `simdbp` (dense) 37,488,350,432 B: this format is about 10.8 times smaller.
-
-Abilities: one superblock can be fetched without decoding other postings; all maxima of a term are read from the
-superblock level alone. Read cost was not measured (bytes only).
-
-Worth knowing:
-- Fetching one superblock reads every count byte of its chunk (up to 256), not only those before it, because the
-  values start after all the containers. The task text said "at most 255".
-- `read_superblock` also expands the chunk's superblock numbers into a new list on each call. It is a correctness
-  helper, not a speed-ready reader.
-
 ## Decisions
-
-### Decision 20261224-06
-id: 20261224-06
-decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes; negative for size: +79.9 MB vs bic_pfor32_sbd at every S (loss 5.0 times smaller than at cutoff 64, not 4.0 as the report says)
-claim: provisional
-
-### Decision 20261224-07
-id: 20261224-07
-decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes; 3.299 GB at 64/1, 24.8 % below the uncompressed version, 4.6 % above pef; packing and split price changed together
-claim: provisional
-
-### Decision 20261224-08
-id: 20261224-08
-decision: KEEP
-reason: gate PASS, job rc 0, all rows round-trip yes, blocks= equal to the prediction to the byte; 3.456 GB at 64/1, smallest measured row with both one-superblock access and direct reads of all maxima, 9.6 % above pef
-claim: provisional
