@@ -805,3 +805,5 @@ whichever (1) and (2) leave more uncertain.
      the reference from the stored superblock level.
   8. downgraded: round trip on all terms checks rebuilt values against the input (so the size is lossless and complete),
      but no independent decoder checks the byte layout of width-0 and capped chunks on real data (17b).
+- 2026-12-24 17:58 DRY RUN queue (orchestrator test only): 20261224-01 `pairs` and 20261224-02 `simdbp`, each a one-line
+  comment, no behaviour change, 64/1. Rejected tonight: the step back's next tasks (OptPFD positions, Huffman values, T56 + fused directory), held for a real night.
