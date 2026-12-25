@@ -302,6 +302,29 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (c) a single-superblock reader for this layout, checked against the full decode on real terms, longest included (20b);
    (d) number of occupied superblocks and run lengths, to replace the estimated counts and test the "runs" explanation;
    (e) shuffled order.
+30. MORNING QUESTION (step back 2026-12-25): the coder run cap (20/20) is reached with 20261225-05 and -06 still queued,
+   and program.md has no live queue. Proposed change: the next queue is those two, then a supervised session for the
+   access simulator, and no new size-only refinement of the interpolative/patched stack until a read cost is measured.
+   Default applied until you answer: exactly that.
+
+## Step back 2026-12-25 (budget nearly used up: coder run cap reached (20/20; 20261225-05 20261225-06 stay queued))
+
+Learned since the last step back (one task, 20261225-04, 64/1, size only, provisional): storing superblock positions on
+top of our smallest directory layout gives 2.864 GB (0.076 x dense SIMDBP, 37.488 GB). That costs +137 MB and removes the
+need to read document positions to get all superblock maxima. It is 592 MB smaller than plain-byte containers. The bare
+best is unchanged at 2.533 GB (0.068 x). Read cost is unmeasured for all of these.
+Drift: this one task refined the interpolative/patched stack, which has had by far the most rounds. LACONIC (8) is
+untested (needs data). Within tested families there is no row at block size 1 for Simple16/8b, VarintG8IU, plain
+Elias-Fano, separate high/low lists (size model only) or a per-level codec choice.
+Biggest unknown: read cost, which decides whether the 2.9 GB layouts are usable at all. We are not working on it; it
+needs a supervised session to build the access simulator (question 7). More size rounds would not settle it.
+Parker would ask: can these be searched within +10 %, and against which baseline size (his 5.5 to 6 GB layout is still
+unknown to us, question 9)? Is a fast position codec close to interpolative coding (OptPFD +0.83 bits, speed unmeasured)?
+What do residuals give under Huffman (queued, not run)?
+program.md: yes, see question 30. No further downgrades: the new result already carries its reviewer's limits, and the
+"superblock collapse, dropped" row (128/8, before the loop, never challenged) is to be read as provisional.
+Next tasks: keep the two queued ones, 20261225-05 (Huffman on residuals) then 20261225-06 (Simple8b positions), since
+they are written with predictions and take about 8 minutes each; then the supervised access simulator (read cost).
 
 ## Step back 2026-12-25 (after 9 completed tasks)
 
