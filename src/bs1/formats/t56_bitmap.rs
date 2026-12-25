@@ -54,23 +54,7 @@ fn encode_row(len: u32, postings: &[Posting]) -> Vec<u8> {
             bases.extend_from_slice(&(base as u32).to_le_bytes());
         }
         offsets.extend_from_slice(&((start - base) as u16).to_le_bytes());
-        let width = (8 - group.iter().map(|p| p.1).max().unwrap().leading_zeros()) as usize;
-        if group.len() <= 56 && 2 * group.len() < 32 * width {
-            kinds.push(8 + group.len() as u8);
-            for &(p, v) in group {
-                payload.extend_from_slice(&[p as u8, v]);
-            }
-        } else {
-            kinds.push(width as u8);
-            let mut values = [0u16; 256];
-            for &(p, v) in group {
-                values[p as u8 as usize] = v.into();
-            }
-            let mut packed = [0u16; 128];
-            let words = &mut packed[..16 * width];
-            kernel.pack(16, width, &values, words);
-            payload.extend(words.iter().flat_map(|w| w.to_le_bytes()));
-        }
+        kinds.push(encode_group(group, kernel, &mut payload));
     }
     let mut row = Vec::with_capacity(
         48 + bitmap.len() * 8
@@ -135,28 +119,63 @@ fn decode_row(row: &[u8]) -> Vec<Posting> {
             let base = u32::from_le_bytes(bases.as_chunks::<4>().0[rank / CHUNK]);
             let offset = u16::from_le_bytes(offsets.as_chunks::<2>().0[rank]);
             let data = &payload[2 * (base as usize + offset as usize)..];
-            let kind = kinds[rank] as usize;
-            if kind > 8 {
-                for &[pos, value] in &data.as_chunks::<2>().0[..kind - 8] {
-                    out.push((origin + u32::from(pos), value));
-                }
-            } else {
-                let mut packed = [0u16; 128];
-                let words = &mut packed[..16 * kind];
-                for (dst, &bytes) in words.iter_mut().zip(data.as_chunks::<2>().0) {
-                    *dst = u16::from_le_bytes(bytes);
-                }
-                let mut values = [0u16; 256];
-                kernel.unpack(16, kind, words, &mut values);
-                for (pos, value) in values.into_iter().enumerate() {
-                    if value != 0 {
-                        out.push((origin + pos as u32, value as u8));
-                    }
-                }
-            }
+            decode_group(data, kinds[rank], origin, kernel, &mut out);
         }
     }
     out
+}
+
+/// Appends one occupied group of 256 slots to `payload` and returns its kind byte:
+/// 1..=8 is the packed width, 8 + count means (position, value) pairs.
+/// Shared with `t56_fdir`. `group` is nonempty and lies in a single group.
+pub(super) fn encode_group(group: &[Posting], kernel: Kernel, payload: &mut Vec<u8>) -> u8 {
+    let width = (8 - group.iter().map(|p| p.1).max().unwrap().leading_zeros()) as usize;
+    if group.len() <= 56 && 2 * group.len() < 32 * width {
+        for &(p, v) in group {
+            payload.extend_from_slice(&[p as u8, v]);
+        }
+        8 + group.len() as u8
+    } else {
+        let mut values = [0u16; 256];
+        for &(p, v) in group {
+            values[p as u8 as usize] = v.into();
+        }
+        let mut packed = [0u16; 128];
+        let words = &mut packed[..16 * width];
+        kernel.pack(16, width, &values, words);
+        payload.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+        width as u8
+    }
+}
+
+/// Decodes one occupied group. `data` starts at the group's first byte (it may run on),
+/// `origin` is the slot number of the group's first position.
+pub(super) fn decode_group(
+    data: &[u8],
+    kind: u8,
+    origin: u32,
+    kernel: Kernel,
+    out: &mut Vec<Posting>,
+) {
+    let kind = usize::from(kind);
+    if kind > 8 {
+        for &[pos, value] in &data.as_chunks::<2>().0[..kind - 8] {
+            out.push((origin + u32::from(pos), value));
+        }
+    } else {
+        let mut packed = [0u16; 128];
+        let words = &mut packed[..16 * kind];
+        for (dst, &bytes) in words.iter_mut().zip(data.as_chunks::<2>().0) {
+            *dst = u16::from_le_bytes(bytes);
+        }
+        let mut values = [0u16; 256];
+        kernel.unpack(16, kind, words, &mut values);
+        for (pos, value) in values.into_iter().enumerate() {
+            if value != 0 {
+                out.push((origin + pos as u32, value as u8));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
