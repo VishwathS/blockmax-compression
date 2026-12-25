@@ -176,7 +176,7 @@ docs' values) without decoding the whole term.
 
 There's a catch I hadn't thought about before. Search reads all the superblock maxes of a term first, and this
 directory doesn't help with that, because which superblock each max belongs to is only known from the doc ids. Storing
-the superblock positions again should fix it for at most about 164 MB at 64 docs (estimate, not built yet).
+the superblock positions again fixes that. I built it, and the numbers are further down.
 
 Second, clipping (Mackenzie et al.). I cut each list at value 64: one list has every doc with its value capped at 64,
 the other has only the docs above 64 and the extra amount. It's 399 MB bigger than not cutting, at every superblock
@@ -205,6 +205,19 @@ and it can also fetch one superblock directly. Values are plain bytes for now.
 The extra space is all doc positions, counts and superblock numbers, since both store plain value bytes. It's also 27 %
 bigger than residuals + exceptions + directory at 64 docs, but that one has to decode a term's doc ids to read all its
 maxes. Sizes only, I haven't measured how fast any of these reads are.
+
+So I fixed that one too. I took residuals + exceptions + directory and also stored which superblocks are occupied, as
+one interpolative-coded list per term. Now all the superblock maxes can be read without touching the doc ids.
+
+| superblock size | with superblock positions stored | cost of storing them | vs list or bitmap | vs SIMDBP rows |
+|---|---:|---:|---:|---:|
+| 32 docs | 2.97 GB | +203 MB (+7.3 %) | -834 MB | 0.076 x |
+| 64 docs | 2.86 GB | +137 MB (+5.0 %) | -592 MB | 0.076 x |
+| 128 docs | 2.78 GB | +89 MB (+3.3 %) | -418 MB | 0.076 x |
+
+It's the smallest layout I have where the bytes allow both reads. The list or bitmap version could still be the better
+one in practice, since it's plain bytes and this one has to decode interpolative codes and exceptions. I need to
+measure reads before picking.
 
 Two more checks on the version with interpolative doc ids and exceptions on plain values (2.61 GB at 64 docs).
 

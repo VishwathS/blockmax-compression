@@ -200,3 +200,9 @@ at S = 32 / 64 / 128 (includes the u32 per non-empty term, at most 0.11 MB).
 - Nothing is unfinished.
 
 ## Decisions
+
+### Decision 20261225-04
+id: 20261225-04
+decision: KEEP
+reason: gate PASS, job rc 0, all terms round-trip at 32/1, 64/1 and 128/1, document level byte-identical to the baseline, added superblock positions counted (+203.1 / +137.3 / +89.3 MB, as predicted)
+claim: provisional
