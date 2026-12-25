@@ -8,7 +8,7 @@ use crate::lab::posting::BitWriter;
 pub struct BicVpack32Sbd;
 const BLOCK: usize = 128;
 
-fn write_varint(mut x: u32, out: &mut Vec<u8>) {
+pub(super) fn write_varint(mut x: u32, out: &mut Vec<u8>) {
     while x >= 128 {
         out.push(x as u8 | 128);
         x >>= 7;
