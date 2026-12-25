@@ -861,3 +861,5 @@ whichever (1) and (2) leave more uncertain.
      branch diff (one file, simdbp.rs, facts-review-1.md) is independent (morning question 19).
   3. answered: a comment cannot change encoder output; the byte check itself was not run, so nothing is claimed.
   4. answered: recorded above as "pipeline partly verified", not "pipeline verified".
+- 2026-12-24 18:08 morning report (DRY RUN): no rows, current best unchanged; pipeline verified for gate, branch, commit,
+  timeout stop only. New: dry-run jobs read `bs1_smoke.ciff`, so a byte check must use a smoke-data reference (question 19).
