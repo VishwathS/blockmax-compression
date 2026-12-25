@@ -1,8 +1,67 @@
-# Access simulator: design (plan only, nothing is built)
+# Access simulator: approved build plan
+
+Approved by Vishwath 2026-12-25 and built the same day. Code: `src/access/`, `examples/bs1_access.rs`,
+`tests/access.rs`. Results: `~/lsp-work/results/sim/`, summary in `~/lsp-work/checkpoints/SIM1.md`.
+
+**1. Query side** (each rule will cite Parker's file:line)
+- **Queries:** load the 6,980 queries in `spladev3_queries.dev`. A weight is the token's repeat count, rescaled if above 128.
+- **Kept terms:** the top ceil(0.3333 x terms) by weight, with ties broken by term id as in the K1 runs.
+- **Bound weights:** scaled to at most 32 and rounded up. That is what his code does, so I'll follow it rather than a
+  strict 5-bit range (maximum 31).
+- **Threshold:** needs each term's k-th largest impact. The 128/8 grid doesn't hold that, so one CIFF pass collects it.
+- **Selection:** I'll copy the 16-bit saturating sums, the mu rule and the top-gamma heap, including how it handles ties.
+
+**2. Validation first**
+- Compare the 128/8 superblock grid's selections with `K1_trace_cA.trace`, reporting matches for terms, superblocks and
+  whole queries.
+- Below 99% on terms or superblocks, I stop and show you. Otherwise I continue to the end.
+- Config C, 32/1 and 64/1 have no trace, so they rest on the same code. The summary will say so.
+
+**3. Reads at 32/1, 64/1 and 128/1**
+- The first CIFF pass collects maxima and thresholds, then selects superblocks. The second encodes one term at a time and
+  replays its reads.
+- One-superblock reads cover only pairs where the term occurs, as you asked. I'll also report the number of empty pairs,
+  because Parker's loop reads those too.
+
+**4. Counting**
+- **No uncounted reads:** readers get bytes only through a probe that logs every range. Every answer is checked against
+  the postings, and one wrong answer fails the run.
+- **Bytes:** distinct bytes per query and term.
+- **Regions:** touched ranges more than 64 bytes apart.
+- **Values decoded:** includes those thrown away, and is also split into positions, impacts and directory entries.
+- **Two versions:** the headline keeps each term's last decoded group, as search does. The other keeps nothing between reads.
+- **Dense SIMDBP:** Parker's cursor unpacks every group width of a term before its first read, about 17 KB per term at the
+  document level. I'll count that.
+- **New readers:** `pef`, `t56_fdir` and `bic_pfor32_sbp_res_dir` have no one-superblock reader, so I'll write them using
+  only the bytes already stored.
+- **Full decode:** `bic_pfor32_sbd_res_dir` needs every document position to read all maxima, so it reports "full decode
+  from the term's start".
+
+**5. Output**
+- Six `results/sim/access_<geometry>_<config>.tsv` files and `checkpoints/SIM1.md`, all marked "kept terms only" and
+  "counts, not times".
+
+**6. Tests and commit**
+- **Tests:** hand-computed counts per layout, real terms, heap ties, saturation, and empty or one-posting terms.
+- **Code:** a new `examples/bs1_access.rs` plus modules beside the formats. The frozen files and `results.tsv` stay unchanged.
+- **Commit:** add your line to `program.md`, update `simulator_plan.md` where this differs, run all tests, then commit on
+  `explore/bs1` as you. No AI trailer, no push.
+
+**Disk floor:** 60 GB for this simulator (user decision 2026-12-25, in CLAUDE.md).
+
+**Notes added with the approval**
+- The selection follows the SIMDBP path's unsigned comparisons, not the raw path's signed pre-check in `live_block.rs`.
+- Empty (term, superblock) pairs stay reported separately.
+
+**Differences in the build**
+- The modules are in `src/access/`, not beside the formats, because `src/bs1/mod.rs` is frozen.
+- A third count, "cursor with empty pairs", gives the cost of Parker's loop when it also reads the empty pairs.
+
+## Earlier design (2026-12-25, before the build; the approved plan above wins where they differ)
 
 Written 2026-12-25 for a supervised session with Vishwath. Answers NOTEBOOK questions 7 and 29(a).
 
-## What it answers
+### What it answers
 
 Our smallest layouts with a path for both of search's reads are about 2.9 GB at 64/1. How much data must search touch
 and decode in them, compared with Parker's dense SIMDBP (37.5 GB) and with `sb_containers` (3.46 GB)?
@@ -15,7 +74,7 @@ The two reads, per kept query term:
 - **One superblock:** the document values of one chosen superblock. Done for every (chosen superblock, kept term) pair,
   including pairs where the term has nothing there, because the reader must find that out.
 
-## Inputs
+### Inputs
 
 | input | source | note |
 |---|---|---|
@@ -26,7 +85,7 @@ The two reads, per kept query term:
 
 No index build and no `search` run is needed.
 
-## Step 1: which superblocks each query reads
+### Step 1: which superblocks each query reads
 
 This depends on S and the config, not on the layout, so it is computed once and reused. It copies the rules in Parker's
 `src/search.rs`, `src/query/mod.rs` and `src/query/topk_heap.rs`:
@@ -47,7 +106,7 @@ queries at config A with 128-document superblocks. Superblock choice does not de
 lists must match it exactly. If they do not, stop. (That run used beta 0.3333, not 0.33; both keep the same
 number of terms for queries below about 100 terms. Use 0.3333 for this check.) Config C and S = 32 and 64 have no trace, so they rest on the same code.
 
-## Step 2: what is counted per layout
+### Step 2: what is counted per layout
 
 Stream the CIFF again. Encode each kept term with the layout, then replay that term's reads from every query, in
 superblock order. Terms do not share state in search, so going term by term gives the same counts as going query by query.
@@ -71,7 +130,7 @@ The counts must be hard to get wrong:
 - Every answer is compared with the reference from the postings. One wrong answer fails the run.
 - Hand-computed cases as unit tests: dense SIMDBP reads one whole 256-value group per read (32 bytes per bit of width).
 
-## Step 3: output
+### Step 3: output
 
 One table per geometry and config, sizes from `results.tsv`, everything else per query (mean, with p50 and p95 in the file):
 
@@ -84,7 +143,7 @@ such. That is what it would cost today, not its best possible reader.
 
 Files: `research/access.tsv` (one row per layout, geometry and config) and a JSON summary beside the bench summaries.
 
-## How it plugs into the frozen benchmark
+### How it plugs into the frozen benchmark
 
 `bs1_bench.rs`, `src/bs1/mod.rs` and the `results.tsv` header stay unchanged. The simulator sits beside them:
 - `src/bs1/access.rs`: the `Probe` and an optional trait `Bs1Access` with `read_all_maxima` and `read_superblock`.
@@ -98,21 +157,21 @@ Files: `research/access.tsv` (one row per layout, geometry and config) and a JSO
 After you approve the first table: add the simulator files to `orch/FROZEN_BENCH.sha256`, allow `bs1_access` as a second
 job in `orch/run_night.sh` (today it accepts only `bs1_bench`), and let the coder add readers but not touch the counting.
 
-## Order of work, with a stop after each
+### Order of work, with a stop after each
 
 1. Step 1 and the trace check at 128/1, config A.
 2. `Probe`, plus readers for `simdbp` and `sb_containers`. Check the counts by hand on a few terms.
 3. Readers for `bic_pfor32_sbp_res_dir` and `t56_fdir`, which have none today. Full table at 64/1, then 32/1 and 128/1.
 4. Freeze and connect to the night loop.
 
-## Limits
+### Limits
 
 - No timing: branchy or bit-by-bit decoding (interpolative coding) can cost far more per item than SIMD unpacking.
   Items are kept apart by type for this reason and never added into one score.
 - One dataset in one document order. Both reads get cheaper when documents are clustered, as they are here.
 - Hardware prefetching and competition between terms for the cache are not modelled.
 
-## Questions for Vishwath
+### Questions for Vishwath
 
 1. Without a forward index, how are the final document scores completed for the 67 % of query terms that beta drops?
    If search must also read those terms for the surviving documents, that is a third read. Default: count kept terms

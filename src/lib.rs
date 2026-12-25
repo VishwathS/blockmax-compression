@@ -19,6 +19,7 @@
 //! [`SimdBp128`], [`SimdBp256`], and [`SimdBp512`] are Parker's SIMDBP format (see the
 //! [`simdbp`] module), so his index's bytes can be compared with the other codecs.
 
+pub mod access;
 pub mod bp128;
 pub mod bs1;
 pub mod grid;

@@ -62,6 +62,7 @@ writes the `results.tsv` row itself.
 - `decode_proxy_ns` is **NA** until a query-driven access simulator exists. That simulator will be built later
   in a supervised session, not overnight. Until then the planner compares **size and correctness only**, and
   every report says so. Lab speed is a filter, never a verdict (it misled this project twice).
+- Future nights may report the access simulator's counts (`examples/bs1_access.rs`, kept terms only) alongside size (still not times).
 - A new format is added as `src/bs1/formats/<name>.rs` behind the `Bs1Format` interface (`src/bs1/mod.rs`,
   FROZEN), registered in `src/bs1/formats/mod.rs`. The generic tests in `tests/bs1_formats.rs` (FROZEN) cover it.
 

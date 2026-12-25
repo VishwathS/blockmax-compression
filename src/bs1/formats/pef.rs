@@ -15,7 +15,7 @@ fn write(n: usize, list: &[Posting]) -> Vec<u8> {
     out
 }
 
-fn read(n: usize, bytes: &[u8]) -> Vec<Posting> {
+pub(crate) fn read(n: usize, bytes: &[u8]) -> Vec<Posting> {
     let (row, _) = PartitionedEf::from_bytes(n, bytes);
     let mut out = Vec::new();
     PartitionedEf::visit_postings(&row, |p, v| out.push((p, v)));

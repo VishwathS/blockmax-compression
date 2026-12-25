@@ -6,21 +6,21 @@ use crate::bs1::{Bs1Format, Encoded, Posting};
 
 pub struct BicPfor32SbdDir;
 
-pub(super) fn word(bytes: &[u8], offset: usize) -> u32 {
+pub(crate) fn word(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-pub(super) fn width(bytes: &[u8], c: usize) -> usize {
+pub(crate) fn width(bytes: &[u8], c: usize) -> usize {
     usize::from((bytes[c / 2] >> (4 * (c % 2))) & 15)
 }
 
 // Only complete chunks ever precede another offset.
-pub(super) fn patched_bits(h: u8) -> usize {
+pub(crate) fn patched_bits(h: u8) -> usize {
     let b = usize::from(h & 15);
     32 * b + usize::from(h >> 4) * (13 - b)
 }
 
-pub(super) fn unpack(bits: &mut Reader<'_>, h: u8, docs: &[u32], out: &mut Vec<Posting>) {
+pub(crate) fn unpack(bits: &mut Reader<'_>, h: u8, docs: &[u32], out: &mut Vec<Posting>) {
     let start = out.len();
     let b = usize::from(h & 15);
     for &doc in docs {

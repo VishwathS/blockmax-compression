@@ -50,7 +50,7 @@ fn read(n: usize, bytes: &[u8]) -> Vec<Posting> {
     read_values(&positions, streams)
 }
 
-pub(super) fn read_values(positions: &[u32], streams: &[u8]) -> Vec<Posting> {
+pub(crate) fn read_values(positions: &[u32], streams: &[u8]) -> Vec<Posting> {
     let chunks = positions.chunks(CHUNK);
     let (widths, payload) = streams.split_at(chunks.len().div_ceil(2));
     let mut payload = payload.iter().copied();

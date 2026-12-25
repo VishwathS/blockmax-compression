@@ -150,7 +150,7 @@ pub(super) fn encode_group(group: &[Posting], kernel: Kernel, payload: &mut Vec<
 
 /// Decodes one occupied group. `data` starts at the group's first byte (it may run on),
 /// `origin` is the slot number of the group's first position.
-pub(super) fn decode_group(
+pub(crate) fn decode_group(
     data: &[u8],
     kind: u8,
     origin: u32,

@@ -47,14 +47,14 @@ fn encode_bic(list: &[Posting], lo: u32, end: u32, bits: &mut BitWriter) {
     encode_bic(&list[m + 1..], x + 1, end, bits);
 }
 
-pub(super) struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
     pending: u64,
     available: usize,
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn new(bytes: &'a [u8]) -> Self {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
             pending: 0,
@@ -62,7 +62,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    pub(super) fn read(&mut self, width: usize) -> u32 {
+    pub(crate) fn read(&mut self, width: usize) -> u32 {
         while self.available < width {
             self.pending |= u64::from(self.bytes[0]) << self.available;
             self.bytes = &self.bytes[1..];
@@ -75,7 +75,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub(super) fn decode_bic(list: &mut [u32], lo: u32, end: u32, bits: &mut Reader<'_>) {
+pub(crate) fn decode_bic(list: &mut [u32], lo: u32, end: u32, bits: &mut Reader<'_>) {
     if list.is_empty() {
         return;
     }
