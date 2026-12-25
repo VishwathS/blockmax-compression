@@ -1178,3 +1178,5 @@ whichever (1) and (2) leave more uncertain.
   5. answered: the catalogue leads with the +203.1 / +137.3 / +89.3 MB price; the pef column is labelled a whole-layout comparison.
   6. downgraded: an upper bound for this design; rank field and duplicate count kept on purpose (29b).
   7. downgraded: bp_spladev3 in BP order only (29e).
+- 2026-12-25 03:20 night 20261224-2234 ended (coder run cap 20/20): 10 tasks kept, all provisional, size only; 20261225-05 and -06 not run, first next night.
+  Learned: bare best unchanged (2.533 GB at 64/1); one-superblock access now costs 2.726 GB and both reads 2.864 GB; read cost is the biggest unknown. See MORNING_REPORT.md.
