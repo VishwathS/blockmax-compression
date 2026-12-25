@@ -6,6 +6,27 @@ use crate::bs1::{Bs1Format, Encoded, Posting, superblock_maxima};
 
 pub struct BicPfor32SbdRes;
 
+/// Turns stored residuals back into values (`max - residual`). `maxima` holds one entry per
+/// occupied superblock, in order. A residual that would give a value of zero returns empty.
+pub(super) fn restore_values(
+    sb: u32,
+    mut postings: Vec<Posting>,
+    maxima: &[Posting],
+) -> Vec<Posting> {
+    let mut rank = 0;
+    for (doc, r) in &mut postings {
+        if *doc / sb != maxima[rank].0 {
+            rank += 1;
+        }
+        let max = maxima[rank].1;
+        if *r >= max {
+            return Vec::new();
+        }
+        *r = max - *r;
+    }
+    postings
+}
+
 impl Bs1Format for BicPfor32SbdRes {
     fn name(&self) -> &'static str {
         "bic_pfor32_sbd_res"
@@ -44,19 +65,7 @@ impl Bs1Format for BicPfor32SbdRes {
         let mut occupied: Vec<_> = docs.iter().map(|doc| doc / sb).collect();
         occupied.dedup();
         let maxima = pef_vpack32::read_values(&occupied, &enc.superblocks);
-        let mut postings = bic_pfor32_sbd::read_values(&docs, stream);
-        let mut rank = 0;
-        for (doc, r) in &mut postings {
-            if *doc / sb != maxima[rank].0 {
-                rank += 1;
-            }
-            let max = maxima[rank].1;
-            if *r >= max {
-                return Vec::new();
-            }
-            *r = max - *r;
-        }
-        postings
+        restore_values(sb, bic_pfor32_sbd::read_values(&docs, stream), &maxima)
     }
 
     fn decode_superblocks(&self, docs: u32, sb: u32, enc: &Encoded) -> Vec<Posting> {
