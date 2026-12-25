@@ -206,6 +206,32 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    format that has a row (simdbp 64/1, exact bytes from row 20261215-08). Default applied: treat the orchestrator as
    verified for gate, branch, commit and timeout stop only; a real night may start, but its first KEEP merge gets
    checked by hand in the morning.
+20. MORNING QUESTION (step back 2026-12-24): program.md has no rule for dry runs. Proposed: add "a dry run counts as a
+   pipeline test only; its tasks never change the catalogue, the current-best table or the family counts, and
+   `--sleep-secs` is allowed in JOB_CMD only in DRY RUN mode". Default applied until you answer: dry-run rows and
+   decisions are ignored for research purposes, and question 18 (freeze the BIC/PFOR stack) stays in force.
+
+## Step back 2026-12-24 (budget nearly used up: dry run complete)
+
+Learned: nothing about compression. Tasks 20261224-01 and -02 were comment-only edits; both jobs ran `bs1_bench
+--sleep-secs 240` and hit the 180 s limit, so there are no new rows. They show that the gate, the branches, commits,
+the timeout stop and the DROP decision work. They do not show that a successful job is ingested or that a KEEP merge
+works (question 19). Sizes are unchanged: best bare 64/1 is bic_pfor32_sbd_res, 2.533 GB = 0.0676 x dense SIMDBP
+(measured), provisional, no access aid counted.
+Drift: not tonight (no research ran), but the drift from 2026-12-16 stands. Untested at block size 1: OptPFD / Simple16 /
+Simple8b / VarintG8IU / plain EF as real formats, an order-0 entropy coder for values, a measured T56 + fused directory
+row, the alternating dense/sparse preprint (family 6, not in repo), LACONIC (family 8, needs data).
+Biggest unknown for final space: still how far values (about 1.25 of 2.53 GB) sit above their entropy, and, for
+whether any of this is usable, the read cost, which needs the access simulator. Neither was worked on tonight.
+Parker would say: the pipeline works, but show me a real result; he would ask for a fast-codec (OptPFD) comparison and
+a measured hybrid row against his own 128/8 numbers.
+program.md: yes, MORNING QUESTION 20 above; questions 11, 14 and 18 stand.
+Downgraded: the orchestrator is "verified" only for gate, branch, commit and timeout stop; the success and KEEP-merge
+paths stay provisional until a dry run on a format with a row (question 19).
+Next tasks: (1) block positions in 128-posting OptPFD d-gap blocks with the bic_pfor32_sbd_res values, to price BIC's
+size edge against a fast codec (family 1); (2) values in a per-term static canonical Huffman code, the order-0 entropy
+reference for every value coder; (3) a measured T56 + fused directory row at 32/64/128/1 (family 4). Same list as the
+2026-12-16 step back, because tonight added no evidence to change it.
 
 ## Step back 2026-12-16 (after 12 completed tasks)
 
