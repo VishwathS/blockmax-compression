@@ -308,3 +308,21 @@ Worth knowing:
   helper, not a speed-ready reader.
 
 ## Decisions
+
+### Decision 20261224-06
+id: 20261224-06
+decision: KEEP
+reason: gate PASS, job rc 0, all rows round-trip yes; negative for size: +79.9 MB vs bic_pfor32_sbd at every S (loss 5.0 times smaller than at cutoff 64, not 4.0 as the report says)
+claim: provisional
+
+### Decision 20261224-07
+id: 20261224-07
+decision: KEEP
+reason: gate PASS, job rc 0, all rows round-trip yes; 3.299 GB at 64/1, 24.8 % below the uncompressed version, 4.6 % above pef; packing and split price changed together
+claim: provisional
+
+### Decision 20261224-08
+id: 20261224-08
+decision: KEEP
+reason: gate PASS, job rc 0, all rows round-trip yes, blocks= equal to the prediction to the byte; 3.456 GB at 64/1, smallest measured row with both one-superblock access and direct reads of all maxima, 9.6 % above pef
+claim: provisional
