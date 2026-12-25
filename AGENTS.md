@@ -9,7 +9,8 @@ overnight planner/coder loop (`~/lsp-work/orch/run_night.sh`). The planner's sta
 - **Planner** (Claude, `claude -p`): edits only `research/` in `~/lsp-work/blockmax-compression` (the base
   branch checkout). Writes `## Task` and `## Decision` in `research/HANDOFF.md`, keeps `research/NOTEBOOK.md`,
   `decisions.tsv`, `reports/`. Never writes code.
-- **Coder** (Codex, `codex exec`): works only in the experiment worktree `~/lsp-work/bmc-exp`, already checked
+- **Coder** (Claude Code `claude -p`, model `sonnet`, since 2026-12-24; or Codex `codex exec` with `CODER=codex`
+  in `~/lsp-work/orch/config.sh`): works only in the experiment worktree `~/lsp-work/bmc-exp`, already checked
   out on `exp/<task id>` by the orchestrator. Never edits `research/`.
 - **Orchestrator** (the script): creates branches, commits, merges, builds, runs the job, pushes. Agents do none
   of these.
