@@ -183,7 +183,8 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    and the turn prompt asks for a new format per task. Default applied: run `pef` (the real reference) as task 06
    with no new code, and skip the `pairs` row tonight (it is a sanity format, about 5 bytes per posting, never a
    candidate). Run it later if you want the row.
-10. MORNING QUESTION (step back 2026-12-15): program.md's reference table should change in two places. (a) Its row
+10. (a) ANSWERED by Vishwath 2026-12-25: program.md now gives the measured 3.114 GB. (b) is still open.
+   MORNING QUESTION (step back 2026-12-15): program.md's reference table should change in two places. (a) Its row
    "superblock high nibble 2.884 GB" is wrong (it left out the low halves of superblock maxima); the measured value
    is 3.114 GB (20261215-07). (b) At block size 1 the block maxes are the postings, so dense SIMDBP (37.5 GB) is a
    weak reference; a measured compressed inverted index row (same CIFF, a standard codec) would be the fair second
@@ -251,6 +252,7 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    description, because the preprint is still not in the repo (question 12), so its row is "in the style of" only.
    (d) parker_emails.md holds only the empty template, so no agent can check a claim against his own words. Could you
    paste his emails in? Default: rely on the summary in research-planner.md.
+   (d) ANSWERED 2026-12-25: parker_emails.md now holds his emails and the 2026-11-12 meeting transcript.
 20. New (20261224-03): (a) answered for size (20261225-04): storing superblock positions too costs +203.1 / +137.3 / +89.3
    MB and lets a reader get all superblock maxima from the superblock level alone; follow-ups in question 29; (b) `read_superblock` checked against the full decode for every superblock on real
    terms, longest lists included (today synthetic lists only); (c) store where the value area starts (4 bytes per term,
@@ -302,7 +304,8 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (c) a single-superblock reader for this layout, checked against the full decode on real terms, longest included (20b);
    (d) number of occupied superblocks and run lengths, to replace the estimated counts and test the "runs" explanation;
    (e) shuffled order.
-30. MORNING QUESTION (step back 2026-12-25): the coder run cap (20/20) is reached with 20261225-05 and -06 still queued,
+30. APPROVED by Vishwath 2026-12-25 and written into program.md as the queue; simulator design in simulator_plan.md.
+   MORNING QUESTION (step back 2026-12-25): the coder run cap (20/20) is reached with 20261225-05 and -06 still queued,
    and program.md has no live queue. Proposed change: the next queue is those two, then a supervised session for the
    access simulator, and no new size-only refinement of the interpolative/patched stack until a read cost is measured.
    Default applied until you answer: exactly that.

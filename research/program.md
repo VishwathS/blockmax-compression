@@ -23,26 +23,23 @@ Reference numbers (BS1_1, BS1_2, offline byte counts, both levels, 64/1):
 | T56 + fused directory (current 128/8 best, applied to 64/1) | 6.939 GB | directory entries for empty groups dominate |
 | T56 with a directory over occupied groups only (Elias-Fano) | 4.524 GB | BS1_2 |
 | Partitioned Elias-Fano positions + 1 byte per value | 3.152 GB | BS1_1 |
-| superblock high nibble + block low nibble + corrections | 2.884 GB | BS1_1 smallest, size only |
+| superblock high nibble + block low nibble + corrections (`sb_high_nibble`) | 3.114 GB | measured by the frozen benchmark (20261215-07), size only |
 | Parker's figure for 64/1 | ~5.5-6 GB | from his email |
 | compressed inverted index (reference) | ~1.5-2 GB | container contents not verified |
 
-These earlier numbers came from size models in `examples/bs1.rs`. From now on every number comes from the frozen
-benchmark (below), which stores real bytes and round-trips every term. Expect small differences from the BS1
-tables (for example a 12-byte instead of 4-byte PEF row header).
+Except for the row marked measured, these earlier numbers came from size models in `examples/bs1.rs`. From now on
+every number comes from the frozen benchmark (below), which stores real bytes and round-trips every term. Expect
+small differences from the BS1 tables (for example a 12-byte instead of 4-byte PEF row header).
 
 ## Phase now: offline formats (unattended loop)
 
-**Queue (Vishwath, 2026-12-24), in this order:**
-1. `bic_pfor32_sbd_res` with a superblock-window directory. Report the directory's bytes.
-2. Parker's high/low split as a real format: high 4 bits at the superblock level, low 4 bits per posting, with the
-   corrections counted.
-3. Term impact clipping per Mackenzie et al. 2022: values above a cutoff (such as 64) split into a second list.
-   Try 2 cutoffs.
-4. Alternating dense and sparse blocks in the style of the preprint arXiv 2611.28555: uncompressed dense blocks,
-   uncompressed sparse blocks, optional compressed sparse blocks.
-5. Array-vs-bitmap containers per superblock (Roaring-style).
-6. Choosing a format by posting-list length (short / medium / long thresholds).
+**Queue (Vishwath, 2026-12-25; approves NOTEBOOK question 30), in this order:**
+1. The two tasks still queued in `HANDOFF.md`: 20261225-05 (`bic_huff_sbd_res`), then 20261225-06 (`simple8b_pfor32_sbd`).
+2. A supervised session with Vishwath for the access simulator (design: `simulator_plan.md`). Not overnight work.
+
+No new size-only refinement of the interpolative/patched (BIC/PFOR) layouts until a read cost is measured.
+
+The queue of 2026-12-24 is used up: items 1 to 5 were tested, item 6 (format by list length) is on hold (question 23).
 
 Later, after breadth: cheaper directory, superblock-level compression, faster position code.
 
