@@ -1,3 +1,4 @@
+// DRY RUN 20261224-02: orchestrator test, no behaviour change.
 //! Parker's dense SIMDBP rows, built from occupied groups only.
 use crate::bs1::{Bs1Format, Encoded, Posting};
 use crate::{SimdBp256, simdbp::Kernel};
