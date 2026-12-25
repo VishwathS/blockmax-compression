@@ -108,3 +108,15 @@ untested: no geometry, total bytes, bits per posting or round-trip values to cop
   builds, passes the gate, and has its own branch and commit; it proves nothing about the format's size.
 
 ## Decisions
+
+### Decision 20261224-01
+id: 20261224-01
+decision: DROP
+reason: job TIMEOUT at 180 s (dry-run --sleep-secs 240 test aid), no results.tsv rows, so no round trip; comment-only change, nothing to merge
+claim: provisional
+
+### Decision 20261224-02
+id: 20261224-02
+decision: DROP
+reason: job TIMEOUT at 180 s (job.env ran pairs with --sleep-secs 240, not simdbp), no rows, no round trip; comment-only change, nothing to merge
+claim: provisional

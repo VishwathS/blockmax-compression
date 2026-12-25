@@ -199,6 +199,13 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (a) one fast block codec for positions, (b) an order-0 entropy coder for values (a lower-bound reference) and
    (c) a measured T56 + fused directory row exist. Default applied until you answer: no further refinement of the
    BIC/PFOR stack tonight; the next tasks come from (a)-(c).
+19. MORNING QUESTION (DRY RUN review 2026-12-24): both dry-run jobs ran `bs1_bench --format pairs --sb 64 --sleep-secs
+   240`, so task 02's job did not use its own format, and the success path (job finishes, summary.json ingested,
+   results.tsv row appended, KEEP merged) was never exercised. Please confirm (a) `--sleep-secs` and the JOB_CMD
+   rewrite are reachable only in DRY RUN mode, and (b) run one more dry run with a short sleep under the limit on a
+   format that has a row (simdbp 64/1, exact bytes from row 20261215-08). Default applied: treat the orchestrator as
+   verified for gate, branch, commit and timeout stop only; a real night may start, but its first KEEP merge gets
+   checked by hand in the morning.
 
 ## Step back 2026-12-16 (after 12 completed tasks)
 
@@ -807,3 +814,24 @@ whichever (1) and (2) leave more uncertain.
      but no independent decoder checks the byte layout of width-0 and capped chunks on real data (17b).
 - 2026-12-24 17:58 DRY RUN queue (orchestrator test only): 20261224-01 `pairs` and 20261224-02 `simdbp`, each a one-line
   comment, no behaviour change, 64/1. Rejected tonight: the step back's next tasks (OptPFD positions, Huffman values, T56 + fused directory), held for a real night.
+- 2026-12-24 18:07 review: both DRY RUN tasks DROP. Gate PASS on both; both jobs TIMEOUT at 180 s (the job slept 240 s by
+  the `--sleep-secs` test aid), no results.tsv rows. Learned about the pipeline only, nothing about any format.
+  What was verified: edit, unit-test gate, per-task branch and commit, timeout stop of the job's process group. Not
+  verified: a job that finishes, summary.json ingestion, results.tsv append, merge of a KEEP, per-task JOB_CMD.
+  Eight questions (both tasks): (1) neither size nor speed, a pipeline check; (2) no comparison made; (3) nothing
+  measured except gate and timeout; (4) n/a; (5) n/a; (6) comment-only, so bytes would be identical by construction;
+  (7) ours (orchestrator test); (8) the simplest explanation of the timeout is the deliberate sleep aid, confirmed by
+  the job log's only line. No catalogue, current-best or results change.
+  Challenges 20261224-01:
+  1. downgraded: the claim is "gate, branch, commit and timeout stop verified", not "end to end" (no job finished).
+  2. answered: 20261224-01.gate.log lines 2-163 show `release` profile builds and test binaries (lib 66 passed,
+     grid.rs 5 passed, not skipped); a comment line before `//!` compiled.
+  3. downgraded: the prediction could not be falsified (pairs has no row); next dry run should use a format with a row.
+  4. downgraded: not checked here whether `--sleep-secs` is reachable only in DRY RUN mode (morning question 19).
+  Challenges 20261224-02:
+  1. answered: the task quoted "37,488 MB", a rounded figure; the exact 64/1 simdbp total must be copied from
+     results.tsv row 20261215-08 in any future byte-equality task. Prediction untested.
+  2. downgraded: job.env held `--format pairs`, not simdbp, so job independence per task is NOT shown; only the
+     branch diff (one file, simdbp.rs, facts-review-1.md) is independent (morning question 19).
+  3. answered: a comment cannot change encoder output; the byte check itself was not run, so nothing is claimed.
+  4. answered: recorded above as "pipeline partly verified", not "pipeline verified".
