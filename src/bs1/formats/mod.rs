@@ -9,6 +9,7 @@
 
 use super::Bs1Format;
 
+pub mod alt_dense_sparse;
 pub mod bic_pfor32_sbd;
 pub mod bic_pfor32_sbd_dir;
 pub mod bic_pfor32_sbd_res;
@@ -25,6 +26,7 @@ pub mod t56_bitmap;
 
 /// Every registered format. Names must be unique.
 pub const ALL: &[&dyn Bs1Format] = &[
+    &alt_dense_sparse::AltDenseSparse,
     &bic_pfor32_sbd::BicPfor32Sbd,
     &bic_pfor32_sbd_dir::BicPfor32SbdDir,
     &bic_pfor32_sbd_res::BicPfor32SbdRes,
