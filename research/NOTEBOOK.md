@@ -236,6 +236,32 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    three different abilities: fetch one superblock, read all superblock maxima of a term, reach only a coarse region.
    Proposed change: every catalogue entry states the first two separately, and "searchable" requires both. Default
    applied: the table is titled "random access to one superblock", and coarse directories are listed in neither group.
+23. MORNING QUESTION (step back 2026-12-24): queue item 6 (pick a format by list length) cannot beat per_term_min over the
+   same candidates, because that already picks the smallest format for every term (it saved 0.15 MB at 64/1, 20261216-04).
+   Proposed change: item 6 only counts if it chooses among new candidates (containers, alternating stretches), or is
+   dropped. Default applied until you answer: do not run it over the old candidates.
+
+## Step back 2026-12-24 (after 3 completed tasks)
+
+Learned (64/1, dense SIMDBP = 37.488 GB, all size only): the smallest row that can fetch one superblock is now 2.726 GB
+(0.0727 x; its directory costs +193 MB, +7.6 %). Cutting lists at 64 loses 399 MB (3.014 GB, 0.0804 x) because 22.5 %
+of postings get their position stored twice. Uncompressed alternating stretches are 4.385 GB (0.117 x). The bare best
+did not move (2.533 GB, 0.0676 x). All three claims stay provisional.
+Drift: no, these were three different methods from Vishwath's queue. Still untested at block size 1 as real formats:
+OptPFD, Simple16/8b, VarintG8IU, plain EF (family 1), any entropy coder for values, separate high/low lists (family 3,
+clipping is a cousin), array-or-bitmap containers (queue item 5) and LACONIC (family 8, needs data).
+Biggest unknown: read cost. Nothing tonight works on it; it needs the supervised simulator (question 7), and the best
+rows chain the most lookups. For bytes: how far values sit above their entropy, which is also not in the queue.
+Parker would ask: can search read all superblock maxima of a term quickly? (No: it decodes all positions, question 20.)
+Is the alternating layout the preprint's? (No, built from one line.) How close does a fast codec such as OptPFD get?
+Is dense SIMDBP really the layout behind my SIMDBP estimate? (Unknown, question 9.)
+program.md: one change proposed (question 23, queue item 6).
+Downgraded: "free boundaries are worth more than 1-byte offsets plus bit-packing" (task and report 20261224-05) is not
+supported; the 144 MB margin over t56_bitmap comes with a much coarser directory and the two effects were not separated.
+Correction to the 2026-12-16 step back: family 4 is not model only; t56_bitmap is measured (4.529 GB at 64/1).
+Next tasks: follow Vishwath's queue in order: (1) the second clipping cutoff (128), which queue item 3 asks for and should
+show how the loss depends on the share of duplicated positions; (2) compressed sparse stretches, item 4's optional part,
+since sparse postings are the likely bulk; (3) array-or-bitmap containers per superblock, item 5, the next untested method.
 
 ## Step back 2026-12-16 (after 12 completed tasks)
 
