@@ -287,3 +287,21 @@ DONE, rc 0, 2 min 0 s (the benchmark itself reports 100.6 s; 6 min was planned).
 - No read cost or speed was measured. The decoder added here decodes whole rows; there is no single-group read function.
 
 ## Decisions
+
+### Decision 20261225-01
+id: 20261225-01
+decision: KEEP
+reason: gate PASS, all terms round-trip; OptPFD positions cost 155.3 MB (0.83 bits per posting) more than interpolative ones, an upper bound for this lab layout; read cost unmeasured
+claim: provisional
+
+### Decision 20261225-02
+id: 20261225-02
+decision: KEEP
+reason: gate PASS, all terms round-trip; per-term Huffman values save 66.2 MB (0.35 bits per value) over patched plain values; a reference without access inside a term, not a new best
+claim: provisional
+
+### Decision 20261225-03
+id: 20261225-03
+decision: KEEP
+reason: gate PASS, all terms round-trip; equal to the size model to the byte (6.939 GB at 64/1); a reference row, our reconstruction and not Parker's format
+claim: provisional

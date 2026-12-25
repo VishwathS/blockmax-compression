@@ -206,6 +206,19 @@ The extra space is all doc positions, counts and superblock numbers, since both 
 bigger than residuals + exceptions + directory at 64 docs, but that one has to decode a term's doc ids to read all its
 maxes. Sizes only, I haven't measured how fast any of these reads are.
 
-Question: your ~5.5-6 GB figure for 64/1, which layout was that? I'm guessing the dense/sparse hybrid with a
-directory (my estimate of that is 6.9 GB at 64/1). If so I'll compare against that too, since nobody would use
-dense SIMDBP rows at block size 1.
+Two more checks on the version with interpolative doc ids and exceptions on plain values (2.61 GB at 64 docs).
+
+Interpolative coding is known to be slow, so I swapped it for OptPFD: gaps between doc ids, packed at one width per 128,
+with the few big gaps stored separately. That costs 155 MB more (0.83 bits per posting) at every superblock size, so
+2.77 GB at 64 docs, or 0.074 x the SIMDBP rows. My OptPFD wastes some header and padding bytes, so a tighter one should
+cost less. I haven't timed either one, so I don't know yet if it's worth it.
+
+I also wanted to know how much the packed values waste, so I gave each term its own Huffman code. It saves 66 MB over
+exceptions on plain values (0.35 bits per value), which is less than I expected. Your residual idea with exceptions
+still beats it at 32 and 64 docs (by 87 and 15 MB), and Huffman wins by 40 MB at 128. It's only a reference, since you
+have to decode a term's values from the start. I haven't tried Huffman on the residuals.
+
+Question: your ~5.5-6 GB figure for 64/1, which layout was that? I guessed the dense/sparse hybrid with a directory, so
+I built my version of it, and it comes out at 6.94 GB at 64/1. About half of its doc level is directory, mostly for
+empty groups. That's bigger than your number, so you probably had something else in mind. If you tell me which one
+I'll compare against that too, since nobody would use dense SIMDBP rows at block size 1.
