@@ -33,17 +33,21 @@ tables (for example a 12-byte instead of 4-byte PEF row header).
 
 ## Phase now: offline formats (unattended loop)
 
-**Queue for the next night (Vishwath, 2026-12-24), in this order:**
-1. `bic_pfor32_sbd_res` WITH a directory for superblock-window access: the fair, searchable version of the current
-   best. Report the directory's cost in bytes separately from the format's other bytes.
-2. A cheaper directory (e.g. one offset per group of superblocks, or Elias-Fano over group start offsets) applied to
-   the best format. Compare it against the `bic_pfor32_sbd_dir` directory (about +190 MB at 64/1).
-3. Compress the superblock level (about 0.34 GB at 64/1) with the same ideas (residuals, PFor). Report block-level and
-   superblock-level bytes separately.
-4. Parker's high/low split as a real format: high 4 bits at the superblock level, low 4 bits per posting, with the
+**Queue (Vishwath, 2026-12-24), in this order:**
+1. `bic_pfor32_sbd_res` with a superblock-window directory. Report the directory's bytes.
+2. Parker's high/low split as a real format: high 4 bits at the superblock level, low 4 bits per posting, with the
    corrections counted.
-5. A position code that decodes faster than binary interpolative coding (Elias-Fano, or bitmaps for dense stretches).
-   Report what it costs in size.
+3. Term impact clipping per Mackenzie et al. 2022: values above a cutoff (such as 64) split into a second list.
+   Try 2 cutoffs.
+4. Alternating dense and sparse blocks in the style of the preprint arXiv 2611.28555: uncompressed dense blocks,
+   uncompressed sparse blocks, optional compressed sparse blocks.
+5. Array-vs-bitmap containers per superblock (Roaring-style).
+6. Choosing a format by posting-list length (short / medium / long thresholds).
+
+Later, after breadth: cheaper directory, superblock-level compression, faster position code.
+
+**Rule:** Breadth phase: at most 2 tasks per method family per night; tasks expected to save under 2% are low
+priority; every method gets a plain-language catalogue entry explaining where it wins, where it loses, and why.
 
 All comparisons are size and correctness only until the access simulator exists (see below). Formats without a
 directory are not directly comparable to searchable ones (formats with a counted directory); every report keeps the
