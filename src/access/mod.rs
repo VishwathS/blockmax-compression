@@ -9,6 +9,7 @@ pub mod ciff;
 pub mod probe;
 pub mod readers;
 pub mod select;
+pub mod timed;
 
 use std::collections::HashMap;
 

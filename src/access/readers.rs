@@ -26,11 +26,11 @@ pub const ALL: &[&dyn Layout] = &[
 const GROUP: usize = 256;
 
 impl Geometry {
-    fn superblocks(self) -> usize {
+    pub(super) fn superblocks(self) -> usize {
         self.docs.div_ceil(self.sb) as usize
     }
     /// Documents of superblock `j`.
-    fn span(self, j: u32) -> (u32, u32) {
+    pub(super) fn span(self, j: u32) -> (u32, u32) {
         (
             j * self.sb,
             (j * self.sb).saturating_add(self.sb).min(self.docs),

@@ -4,9 +4,13 @@
 //!     Compares the superblock selection at 128-document superblocks with a trace of real search.
 //! bs1_access run --ciff P --queries P --out DIR
 //!     Writes DIR/access_<geometry>_<config>.tsv for 32/1, 64/1 and 128/1 and configs A and C.
+//! nice -n 10 taskset -c 2 bs1_access time --ciff P --queries P --out DIR [--every N] [--layouts a,b]
+//!     Times the same reads on the pinned core and writes DIR/timing_<geometry>_<config>.tsv.
+//!     Build it with target-cpu=native, as Parker's search is built.
 use codecs::access::probe::Cost;
 use codecs::access::readers::ALL;
 use codecs::access::select::{self, CONFIG_A, CONFIG_C, Config, QueryTerm};
+use codecs::access::timed::{self, Bic, Pef, SbContainers, Simdbp, Stored, T56Fdir, Tally, Timed};
 use codecs::access::{Geometry, MaximaRead, Occupied, QueryCost, Term, ciff};
 use codecs::bs1::{Posting, superblock_maxima};
 use codecs::grid::Grid;
@@ -60,6 +64,7 @@ fn stream(
         let tx = tx; // dropped at the end of this closure, which ends the workers
         for _ in 0..THREADS {
             s.spawn(|| {
+                move_worker();
                 loop {
                     let next = rx.lock().unwrap().recv();
                     let Ok((id, bytes)) = next else { break };
@@ -92,6 +97,7 @@ fn parallel<T: Send + Default>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T
     std::thread::scope(|s| {
         for _ in 0..THREADS {
             s.spawn(|| {
+                move_worker();
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     if i >= n {
@@ -127,6 +133,14 @@ impl Queries {
         terms.sort_unstable();
         terms.dedup();
         Ok(Self { kept, terms })
+    }
+    /// Every `n`-th query only.
+    fn every(self, n: usize) -> Self {
+        let kept: Vec<_> = self.kept.into_iter().step_by(n).collect();
+        let mut terms: Vec<u32> = kept.iter().flatten().map(|t| t.0).collect();
+        terms.sort_unstable();
+        terms.dedup();
+        Self { kept, terms }
     }
     fn slot(&self, term: u32) -> Option<usize> {
         self.terms.binary_search(&term).ok()
@@ -502,6 +516,303 @@ fn run(a: &Args) -> Result<()> {
     Ok(())
 }
 
+const TIMING_LABEL: &str =
+    "lab replay timing on real access order, kept terms only, not end-to-end search";
+const REPEATS: usize = 3;
+/// Encoding threads leave the timed core and its hyperthread alone.
+const WORKER_CPUS: u64 = 0xfff0;
+
+/// Moves the calling thread to other CPUs than the ones `taskset` gave the process.
+fn move_worker() {
+    unsafe extern "C" {
+        fn sched_setaffinity(pid: i32, size: usize, mask: *const u64) -> i32;
+    }
+    // SAFETY: pid 0 is this thread and the mask is 8 readable bytes.
+    let r = unsafe { sched_setaffinity(0, 8, &WORKER_CPUS) };
+    assert_eq!(r, 0, "cannot set the CPU affinity of a worker");
+}
+
+/// This thread's line `key` in /proc.
+fn status(key: &str) -> String {
+    let s = std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default();
+    let line = s.lines().find_map(|l| l.strip_prefix(key));
+    line.unwrap_or("?")
+        .trim_start_matches(':')
+        .trim()
+        .to_string()
+}
+
+fn load_average() -> String {
+    let s = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    s.split(' ').next().unwrap_or("?").to_string()
+}
+
+/// FNV-1a over words.
+fn mix(h: u64, x: &[u16]) -> u64 {
+    x.iter()
+        .fold(h, |h, &v| (h ^ u64::from(v)).wrapping_mul(0x100_0000_01b3))
+}
+
+struct Workload<'a> {
+    q: &'a Queries,
+    /// Bound weights of each query's kept terms.
+    weights: Vec<Vec<u8>>,
+    /// [geometry][config][query]
+    selected: Vec<Vec<Vec<Vec<u32>>>>,
+    docs: u32,
+}
+
+/// Result of one layout at one geometry and config.
+struct Timing {
+    name: &'static str,
+    /// Per repeat and query: nanoseconds of the maxima read and of the superblock reads.
+    ns: Vec<Vec<(u64, u64)>>,
+    numbers: Tally,
+    /// Hash of every bound and score, equal for all layouts.
+    hash: u64,
+    bytes: usize,
+}
+
+fn time_one<L: Timed>(w: &Workload, stored: &[Stored], k: usize, c: usize) -> Timing {
+    let g = Geometry {
+        docs: w.docs,
+        sb: SBS[k],
+    };
+    let most = w.q.kept.iter().map(Vec::len).max().unwrap_or(0);
+    let mut states: Vec<L::State> = (0..most).map(|_| L::state(g)).collect();
+    let mut ub = vec![0u16; g.docs.div_ceil(g.sb) as usize];
+    let mut numbers = Tally::default();
+    let mut hash = 0xcbf2_9ce4_8422_2325;
+    let mut ns = Vec::new();
+    // Pass 0 checks the answers and counts numbers, pass 1 warms up, the rest are timed.
+    for pass in 0..2 + REPEATS {
+        let mut times = Vec::with_capacity(w.q.kept.len());
+        for (i, kept) in w.q.kept.iter().enumerate() {
+            let terms: Vec<(&Stored, u16)> = kept
+                .iter()
+                .zip(&w.weights[i])
+                .map(|(t, &x)| (&stored[w.q.slot(t.0).unwrap()], u16::from(x)))
+                .collect();
+            ub.fill(0);
+            let sel = &w.selected[k][c][i];
+            if pass == 0 {
+                let n = &mut numbers;
+                timed::replay::<L, true>(g, &terms, sel, &mut states, &mut ub, n, |a| {
+                    hash = mix(hash, a);
+                });
+                hash = mix(hash, &ub);
+            } else {
+                let n = &mut Tally::default();
+                let (a, b) =
+                    timed::replay::<L, false>(g, &terms, sel, &mut states, &mut ub, n, |_| {});
+                times.push((a.as_nanos() as u64, b.as_nanos() as u64));
+            }
+        }
+        if pass > 1 {
+            ns.push(times);
+        }
+    }
+    Timing {
+        name: L::NAME,
+        ns,
+        numbers,
+        hash,
+        bytes: stored.iter().map(Stored::len).sum(),
+    }
+}
+
+fn time_layout<L: Timed>(
+    a: &Args,
+    w: &Workload,
+    out: &mut Vec<(usize, usize, Timing)>,
+) -> Result<()> {
+    if a.0
+        .get("--layouts")
+        .is_some_and(|l| !l.split(',').any(|x| x == L::NAME))
+    {
+        return Ok(());
+    }
+    let t0 = Instant::now();
+    let format = ALL
+        .iter()
+        .find(|l| l.format().name() == L::NAME)
+        .unwrap()
+        .format();
+    let slots: Vec<Mutex<Vec<Stored>>> = w.q.terms.iter().map(|_| Mutex::default()).collect();
+    stream(
+        a.get("--ciff")?,
+        false,
+        |id| w.q.slot(id).is_some(),
+        |id, docs, postings| {
+            let mut v: Vec<Stored> = Vec::new();
+            for sb in SBS {
+                let mut s = Stored::new(&format.encode(docs, sb, &postings));
+                if let Some(first) = v.first() {
+                    s.share(first);
+                }
+                v.push(s);
+            }
+            *slots[w.q.slot(id).unwrap()].lock().unwrap() = v;
+        },
+    )?;
+    let mut by_sb: Vec<Vec<Stored>> = SBS.iter().map(|_| Vec::new()).collect();
+    for s in slots {
+        for (k, x) in s.into_inner().unwrap().into_iter().enumerate() {
+            by_sb[k].push(x);
+        }
+    }
+    eprintln!("{}: encoded, {:.0} s", L::NAME, t0.elapsed().as_secs_f64());
+    for (k, stored) in by_sb.iter().enumerate() {
+        for (c, config) in CONFIGS.iter().enumerate() {
+            let (load, switches, t1) = (
+                load_average(),
+                status("nonvoluntary_ctxt_switches"),
+                Instant::now(),
+            );
+            let t = time_one::<L>(w, stored, k, c);
+            eprintln!(
+                "{} {}/1 {}: {:.0} s, load {load} -> {}, involuntary switches {switches} -> {}, hash {:016x}",
+                L::NAME,
+                SBS[k],
+                config.name,
+                t1.elapsed().as_secs_f64(),
+                load_average(),
+                status("nonvoluntary_ctxt_switches"),
+                t.hash
+            );
+            out.push((k, c, t));
+        }
+    }
+    Ok(())
+}
+
+/// Median, smallest and largest of the repeats.
+fn spread(mut v: Vec<f64>) -> String {
+    v.sort_unstable_by(f64::total_cmp);
+    format!("{:.2}\t{:.2}\t{:.2}", v[v.len() / 2], v[0], v[v.len() - 1])
+}
+
+fn time(a: &Args) -> Result<()> {
+    let t0 = Instant::now();
+    let cpus = status("Cpus_allowed_list");
+    if cpus != "2" {
+        return Err(format!("run under `nice -n 10 taskset -c 2`; allowed CPUs are {cpus}").into());
+    }
+    if !cfg!(target_feature = "avx2") {
+        return Err("build with -C target-cpu=native".into());
+    }
+    let dir = Path::new(a.get("--out")?);
+    let path = |sb: u32, c: &Config| dir.join(format!("timing_{sb}-1_{}.tsv", c.name));
+    for sb in SBS {
+        for c in &CONFIGS {
+            if path(sb, c).exists() {
+                return Err(format!("{} exists, not overwriting", path(sb, c).display()).into());
+            }
+        }
+    }
+    let every: usize = a.0.get("--every").map_or(Ok(1), |s| s.parse())?;
+    let (docs, names) = stream(a.get("--ciff")?, true, |_| false, |_, _, _| {})?;
+    let q = Queries::load(a.get("--queries")?, &names, CONFIG_A.beta)?.every(every);
+    let maxima = collect_maxima(a.get("--ciff")?, &q, &SBS)?;
+    let selected = (0..SBS.len())
+        .map(|k| {
+            let row = |s: usize| &maxima[s].rows[k][..];
+            CONFIGS
+                .iter()
+                .map(|&c| select_all(&q, &maxima, row, c))
+                .collect()
+        })
+        .collect();
+    drop(maxima);
+    let w = Workload {
+        weights: q.kept.iter().map(|k| select::bound_weights(k)).collect(),
+        q: &q,
+        selected,
+        docs,
+    };
+    let n = q.kept.len();
+    eprintln!(
+        "{TIMING_LABEL}\n{n} queries, {} terms, {:.0} s",
+        q.terms.len(),
+        t0.elapsed().as_secs_f64()
+    );
+
+    let mut all = Vec::new();
+    time_layout::<Simdbp>(a, &w, &mut all)?;
+    time_layout::<T56Fdir>(a, &w, &mut all)?;
+    time_layout::<SbContainers>(a, &w, &mut all)?;
+    time_layout::<Pef>(a, &w, &mut all)?;
+    time_layout::<Bic<true>>(a, &w, &mut all)?;
+    time_layout::<Bic<false>>(a, &w, &mut all)?;
+
+    check_disk()?;
+    for (k, &sb) in SBS.iter().enumerate() {
+        for (c, config) in CONFIGS.iter().enumerate() {
+            let rows: Vec<&Timing> = all
+                .iter()
+                .filter(|x| (x.0, x.1) == (k, c))
+                .map(|x| &x.2)
+                .collect();
+            if rows.iter().any(|r| r.hash != rows[0].hash) {
+                return Err(
+                    format!("{sb}/1 {}: layouts disagree on the scores", config.name).into(),
+                );
+            }
+            let mut out = format!(
+                "# {TIMING_LABEL}\n\
+                 # {sb}/1, config {} (k {}, gamma {}, beta {}, mu {}), {n} queries, core 2, nice 10, {REPEATS} repeats after a warm-up.\n\
+                 # value = median of the repeats; low and high = smallest and largest repeat. numbers = positions + impacts per query.\n\
+                 # Empty (term, superblock) pairs are read too, as in Parker's loop. ns_per_number = total time / all numbers decoded.\n\
+                 layout\tpart\tmetric\tvalue\tlow\thigh\n",
+                config.name, config.k, config.gamma, config.beta, config.mu
+            );
+            for r in rows {
+                type Part = fn(&(u64, u64)) -> u64;
+                let parts: [(&str, Part); 3] = [
+                    ("all_maxima", |t| t.0),
+                    ("one_superblock", |t| t.1),
+                    ("both_reads", |t| t.0 + t.1),
+                ];
+                let numbers = (r.numbers.positions + r.numbers.impacts) as f64;
+                for (part, get) in parts {
+                    let mut sorted: Vec<Vec<u64>> =
+                        r.ns.iter()
+                            .map(|rep| rep.iter().map(get).collect())
+                            .collect();
+                    sorted.iter_mut().for_each(|v| v.sort_unstable());
+                    let at = |f: f64| {
+                        let i = ((f * n as f64).ceil() as usize).max(1) - 1;
+                        spread(sorted.iter().map(|v| v[i] as f64 / 1e3).collect())
+                    };
+                    let sum = |v: &Vec<u64>| v.iter().sum::<u64>() as f64;
+                    let mean = spread(sorted.iter().map(|v| sum(v) / 1e3 / n as f64).collect());
+                    let _ = writeln!(out, "{}\t{part}\tmedian_us\t{}", r.name, at(0.5));
+                    let _ = writeln!(out, "{}\t{part}\tp99_us\t{}", r.name, at(0.99));
+                    let _ = writeln!(out, "{}\t{part}\tmean_us\t{mean}", r.name);
+                    if part == "both_reads" {
+                        let per = spread(sorted.iter().map(|v| sum(v) / numbers).collect());
+                        let _ = writeln!(out, "{}\t{part}\tns_per_number\t{per}", r.name);
+                    }
+                }
+                for (metric, x) in [
+                    ("positions_per_query", r.numbers.positions as f64 / n as f64),
+                    ("impacts_per_query", r.numbers.impacts as f64 / n as f64),
+                    ("stored_bytes_of_kept_terms", r.bytes as f64),
+                ] {
+                    let _ = writeln!(
+                        out,
+                        "{}\tboth_reads\t{metric}\t{x:.1}\t{x:.1}\t{x:.1}",
+                        r.name
+                    );
+                }
+            }
+            File::create_new(path(sb, config))?.write_all(out.as_bytes())?;
+        }
+    }
+    eprintln!("done in {:.0} s", t0.elapsed().as_secs_f64());
+    Ok(())
+}
+
 struct Args(HashMap<String, String>);
 impl Args {
     fn get(&self, name: &str) -> Result<&str> {
@@ -513,7 +824,7 @@ fn main() -> Result<()> {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let (command, flags) = raw
         .split_first()
-        .ok_or("usage: bs1_access validate|run --flag value ...")?;
+        .ok_or("usage: bs1_access validate|run|time --flag value ...")?;
     if !flags.len().is_multiple_of(2) {
         return Err("flags come in --name value pairs".into());
     }
@@ -532,6 +843,7 @@ fn main() -> Result<()> {
             println!("VALIDATION PASSED (at least 99 %)");
         }
         "run" => run(&a)?,
+        "time" => time(&a)?,
         other => return Err(format!("unknown command {other}").into()),
     }
     Ok(())
