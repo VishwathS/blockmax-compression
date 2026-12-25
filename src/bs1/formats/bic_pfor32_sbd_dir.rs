@@ -6,21 +6,21 @@ use crate::bs1::{Bs1Format, Encoded, Posting};
 
 pub struct BicPfor32SbdDir;
 
-fn word(bytes: &[u8], offset: usize) -> u32 {
+pub(super) fn word(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-fn width(bytes: &[u8], c: usize) -> usize {
+pub(super) fn width(bytes: &[u8], c: usize) -> usize {
     usize::from((bytes[c / 2] >> (4 * (c % 2))) & 15)
 }
 
 // Only complete chunks ever precede another offset.
-fn patched_bits(h: u8) -> usize {
+pub(super) fn patched_bits(h: u8) -> usize {
     let b = usize::from(h & 15);
     32 * b + usize::from(h >> 4) * (13 - b)
 }
 
-fn unpack(bits: &mut Reader<'_>, h: u8, docs: &[u32], out: &mut Vec<Posting>) {
+pub(super) fn unpack(bits: &mut Reader<'_>, h: u8, docs: &[u32], out: &mut Vec<Posting>) {
     let start = out.len();
     let b = usize::from(h & 15);
     for &doc in docs {
@@ -40,14 +40,14 @@ fn frame(bytes: &[u8], off: usize) -> (u32, &[u8], usize) {
     (delta, &tail[..len], bytes.len() - tail.len() + len)
 }
 
-struct Blocks<'a> {
-    n: usize,
+pub(super) struct Blocks<'a> {
+    pub(super) n: usize,
     bare: &'a [u8],
-    dir: &'a [u8],
+    pub(super) dir: &'a [u8],
 }
 
 impl<'a> Blocks<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    pub(super) fn new(bytes: &'a [u8]) -> Self {
         let n = word(bytes, 0) as usize;
         let (bare, dir) = bytes.split_at(bytes.len() - 16 * n.div_ceil(128));
         Self { n, bare, dir }
@@ -55,12 +55,12 @@ impl<'a> Blocks<'a> {
     fn pos(&self, i: usize) -> usize {
         word(self.dir, 16 * i + 4) as usize
     }
-    #[cfg(test)]
-    fn values(&self) -> (&'a [u8], &'a [u8]) {
+    // Chunk headers and payload. Reads only the last frame's length prefix to find them.
+    pub(super) fn values(&self) -> (&'a [u8], &'a [u8]) {
         let (_, _, end) = frame(self.bare, self.pos((self.n - 1) / 128));
         self.bare[end..].split_at(self.n.div_ceil(32))
     }
-    fn decode(&self, i: usize, docs: &mut [u32]) -> usize {
+    pub(super) fn decode(&self, i: usize, docs: &mut [u32]) -> usize {
         let lo = if i == 0 {
             0
         } else {
@@ -75,9 +75,52 @@ impl<'a> Blocks<'a> {
 }
 
 // Count transitions, so a superblock spanning two frames retains its rank.
-fn advance(rank: &mut u32, prev: &mut u32, j: u32) {
+pub(super) fn advance(rank: &mut u32, prev: &mut u32, j: u32) {
     *rank += u32::from(*prev != j);
     *prev = j;
+}
+
+/// Appends the directory to an already encoded term. `enc` must hold BIC positions, then
+/// patched chunk headers and payload, and max-width packed superblock maxima. Only the
+/// documents of `list` are used, so the chunks may hold values or residuals.
+pub(super) fn append_directory(enc: &mut Encoded, sb: u32, list: &[Posting]) {
+    if list.is_empty() {
+        return;
+    }
+    let b = &mut enc.blocks;
+    let base = b.len();
+    b.reserve(16 * list.len().div_ceil(128));
+    let mut pos = 4;
+    let mut rank = 0;
+    let mut prev = list[0].0 / sb;
+    for chunk in list.chunks(128) {
+        advance(&mut rank, &mut prev, chunk[0].0 / sb);
+        for field in [chunk.last().unwrap().0, pos as u32, 0, rank] {
+            b.extend_from_slice(&field.to_le_bytes());
+        }
+        pos = frame(b, pos).2;
+        for &(d, _) in &chunk[1..] {
+            advance(&mut rank, &mut prev, d / sb);
+        }
+    }
+    let (bare, dir) = b.split_at_mut(base);
+    let mut offset = 0usize;
+    for (i, &h) in bare[pos..pos + list.len().div_ceil(32)].iter().enumerate() {
+        if i % 4 == 0 {
+            dir[4 * i + 8..4 * i + 12].copy_from_slice(&(offset as u32).to_le_bytes());
+        }
+        offset += patched_bits(h);
+    }
+    let m = rank + 1;
+    let s = &mut enc.superblocks;
+    offset = 0;
+    for c in 0..(m as usize).div_ceil(32) {
+        if c > 0 && c % 8 == 0 {
+            s.extend_from_slice(&(offset as u32).to_le_bytes());
+        }
+        offset += 32 * width(s, c);
+    }
+    s.extend_from_slice(&m.to_le_bytes());
 }
 
 impl Bs1Format for BicPfor32SbdDir {
@@ -89,43 +132,7 @@ impl Bs1Format for BicPfor32SbdDir {
     }
     fn encode(&self, docs: u32, sb: u32, list: &[Posting]) -> Encoded {
         let mut enc = BicPfor32Sbd.encode(docs, sb, list);
-        if list.is_empty() {
-            return enc;
-        }
-        let b = &mut enc.blocks;
-        let base = b.len();
-        b.reserve(16 * list.len().div_ceil(128));
-        let mut pos = 4;
-        let mut rank = 0;
-        let mut prev = list[0].0 / sb;
-        for chunk in list.chunks(128) {
-            advance(&mut rank, &mut prev, chunk[0].0 / sb);
-            for field in [chunk.last().unwrap().0, pos as u32, 0, rank] {
-                b.extend_from_slice(&field.to_le_bytes());
-            }
-            pos = frame(b, pos).2;
-            for &(d, _) in &chunk[1..] {
-                advance(&mut rank, &mut prev, d / sb);
-            }
-        }
-        let (bare, dir) = b.split_at_mut(base);
-        let mut offset = 0usize;
-        for (i, &h) in bare[pos..pos + list.len().div_ceil(32)].iter().enumerate() {
-            if i % 4 == 0 {
-                dir[4 * i + 8..4 * i + 12].copy_from_slice(&(offset as u32).to_le_bytes());
-            }
-            offset += patched_bits(h);
-        }
-        let m = rank + 1;
-        let s = &mut enc.superblocks;
-        offset = 0;
-        for c in 0..(m as usize).div_ceil(32) {
-            if c > 0 && c % 8 == 0 {
-                s.extend_from_slice(&(offset as u32).to_le_bytes());
-            }
-            offset += 32 * width(s, c);
-        }
-        s.extend_from_slice(&m.to_le_bytes());
+        append_directory(&mut enc, sb, list);
         enc
     }
 
@@ -330,6 +337,20 @@ mod tests {
                 &(0..227).map(|j| (j * sb, 5)).collect::<Vec<_>>(),
             );
         }
+    }
+
+    #[test]
+    fn directory_bytes_are_pinned() {
+        // 129 consecutive documents, all value 1: two frames, five superblocks of 32.
+        let list: Vec<_> = (0..129).map(|d| (d, 1)).collect();
+        let enc = BicPfor32SbdDir.encode(129, 32, &list);
+        let base = BicPfor32Sbd.encode(129, 32, &list);
+        let words = |v: &[u32]| v.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+        assert_eq!(
+            enc.blocks[base.blocks.len()..],
+            words(&[127, 4, 0, 0, 128, 6, 128, 4])
+        );
+        assert_eq!(enc.superblocks[base.superblocks.len()..], words(&[5]));
     }
 
     #[test]
