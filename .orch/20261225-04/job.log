@@ -1,0 +1,19 @@
+bs1_bench: format bic_pfor32_sbp_res_dir | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 10 s
+bs1_bench: 4097/28638 terms, 20 s
+bs1_bench: 6145/28638 terms, 26 s
+bs1_bench: 8193/28638 terms, 44 s
+bs1_bench: 10241/28638 terms, 64 s
+bs1_bench: 12289/28638 terms, 83 s
+bs1_bench: 14337/28638 terms, 102 s
+bs1_bench: 16385/28638 terms, 120 s
+bs1_bench: 18433/28638 terms, 139 s
+bs1_bench: 20481/28638 terms, 158 s
+bs1_bench: 22529/28638 terms, 177 s
+bs1_bench: 24577/28638 terms, 195 s
+bs1_bench: 26625/28638 terms, 215 s
+bs1_bench: 32/1 total 2966907376 B (15.8135 bits/posting), round trip yes
+bs1_bench: 64/1 total 2863819563 B (15.2640 bits/posting), round trip yes
+bs1_bench: 128/1 total 2781849487 B (14.8271 bits/posting), round trip yes
+bs1_bench: DONE in 228.8 s
