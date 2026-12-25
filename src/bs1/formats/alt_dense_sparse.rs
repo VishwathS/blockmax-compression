@@ -41,15 +41,15 @@ impl Bs1Format for AltDenseSparse {
 }
 
 /// Bytes of one region table entry.
-const ENTRY: usize = 10;
+pub(super) const ENTRY: usize = 10;
 /// Bytes of one dense stretch header.
-const HEADER: u64 = 6;
+pub(super) const HEADER: u64 = 6;
 /// Bytes of one sparse posting (u16 slot and u8 value).
 const SPARSE: u64 = 3;
 
 /// How one posting is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Sparse,
     /// First posting of a new dense stretch.
     Start,
@@ -57,11 +57,12 @@ enum Kind {
     Continue,
 }
 
-/// The exact cheapest split of one region's postings: (bytes of the body, one kind each).
+/// The cheapest split of one region's postings when a sparse posting costs `price` bytes:
+/// (total cost at that price, one kind each). It is exact if the price is exact.
 ///
 /// Two states per posting: `s` is the smallest cost so far if this posting is sparse,
 /// `d` if it is in a dense stretch. Ties prefer coming from (or continuing) dense.
-fn split(region: &[Posting]) -> (u64, Vec<Kind>) {
+pub(super) fn split(region: &[Posting], price: u64) -> (u64, Vec<Kind>) {
     // "Impossible" cost, small enough that adding to it cannot overflow.
     const NEVER: u64 = u64::MAX / 2;
     let (mut s, mut d) = (0, NEVER);
@@ -85,7 +86,7 @@ fn split(region: &[Posting]) -> (u64, Vec<Kind>) {
             (from_dense, Kind::Start, true)
         };
         let sparse_after_dense = d <= s;
-        s = s.min(d) + SPARSE;
+        s = s.min(d) + price;
         d = next_d;
         choices.push((sparse_after_dense, kind, start_after_dense));
         previous = id;
@@ -107,21 +108,41 @@ fn split(region: &[Posting]) -> (u64, Vec<Kind>) {
     (cost, kinds)
 }
 
-/// One region's body plus its (P, T) counts.
-fn encode_region(region: &[Posting]) -> (Vec<u8>, u16, u16) {
-    let (cost, kinds) = split(region);
-    // (sparse postings before it, first slot, last slot) of every dense stretch.
+/// One region arranged by a split, before it is turned into bytes.
+pub(super) struct Arranged {
+    /// (sparse postings before it, first slot, last slot) of every dense stretch.
+    pub stretches: Vec<(u16, u16, u16)>,
+    /// The sparse postings as (slot, value), in slot order.
+    pub sparse: Vec<(u16, u8)>,
+    /// All dense bytes, stretch after stretch.
+    pub dense: Vec<u8>,
+    /// Sparse postings after the last stretch.
+    pub tail: usize,
+}
+
+impl Arranged {
+    /// The stretch headers as stored: u16 before, u16 first slot, u16 length - 1.
+    pub fn header_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &(before, first, last) in &self.stretches {
+            for field in [before, first, last - first] {
+                out.extend_from_slice(&field.to_le_bytes());
+            }
+        }
+        out
+    }
+}
+
+pub(super) fn arrange(region: &[Posting], kinds: Vec<Kind>) -> Arranged {
     let mut stretches: Vec<(u16, u16, u16)> = Vec::new();
-    let mut slots = Vec::new();
-    let mut sparse_values = Vec::new();
+    let mut sparse = Vec::new();
     let mut dense = Vec::new();
     let mut pending = 0usize; // sparse postings since the last stretch
     for (&(id, value), kind) in region.iter().zip(kinds) {
         let slot = id as u16; // the low 16 bits are the slot inside the region
         match kind {
             Kind::Sparse => {
-                slots.extend_from_slice(&slot.to_le_bytes());
-                sparse_values.push(value);
+                sparse.push((slot, value));
                 pending += 1;
             }
             Kind::Start => {
@@ -138,25 +159,42 @@ fn encode_region(region: &[Posting]) -> (Vec<u8>, u16, u16) {
             }
         }
     }
-    let mut body = Vec::with_capacity(cost as usize);
-    for &(before, first, last) in &stretches {
-        for field in [before, first, last - first] {
-            body.extend_from_slice(&field.to_le_bytes());
-        }
+    Arranged {
+        stretches,
+        sparse,
+        dense,
+        tail: pending,
     }
-    body.extend_from_slice(&slots);
-    body.extend_from_slice(&sparse_values);
-    body.extend_from_slice(&dense);
+}
+
+/// One region's body plus its (P, T) counts.
+fn encode_region(region: &[Posting]) -> (Vec<u8>, u16, u16) {
+    let (cost, kinds) = split(region, SPARSE);
+    let a = arrange(region, kinds);
+    let mut body = a.header_bytes();
+    for &(slot, _) in &a.sparse {
+        body.extend_from_slice(&slot.to_le_bytes());
+    }
+    body.extend(a.sparse.iter().map(|&(_, value)| value));
+    body.extend_from_slice(&a.dense);
     debug_assert_eq!(body.len() as u64, cost);
     // A region that is entirely sparse is never full (dense would be cheaper), so T fits.
     (
         body,
-        u16::try_from(stretches.len()).unwrap(),
-        u16::try_from(pending).unwrap(),
+        u16::try_from(a.stretches.len()).unwrap(),
+        u16::try_from(a.tail).unwrap(),
     )
 }
 
 fn encode_row(postings: &[Posting]) -> Vec<u8> {
+    encode_table(postings, encode_region)
+}
+
+/// Makes one region's body and its (P, T) counts.
+pub(super) type EncodeRegion = fn(&[Posting]) -> (Vec<u8>, u16, u16);
+
+/// The region count, the table and the bodies.
+pub(super) fn encode_table(postings: &[Posting], encode_region: EncodeRegion) -> Vec<u8> {
     if postings.is_empty() {
         return Vec::new();
     }
@@ -178,7 +216,7 @@ fn encode_row(postings: &[Posting]) -> Vec<u8> {
     row
 }
 
-fn u16_at(bytes: &[u8], at: usize) -> u16 {
+pub(super) fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 
@@ -232,7 +270,7 @@ mod tests {
             return 0;
         }
         p.chunk_by(|a, b| a.0 >> 16 == b.0 >> 16)
-            .map(|r| ENTRY + split(r).0 as usize)
+            .map(|r| ENTRY + split(r, SPARSE).0 as usize)
             .sum::<usize>()
             + 2
     }
@@ -340,7 +378,7 @@ mod tests {
         for seed in 0..200 {
             let mut p = random(60, 5 + seed % 60, seed);
             p.truncate(12);
-            let (cost, kinds) = split(&p);
+            let (cost, kinds) = split(&p, SPARSE);
             assert_eq!(cost, brute(&p, 0, false), "{p:?}");
             // The walked-back choices really cost that much.
             let walked: u64 = kinds
