@@ -33,8 +33,21 @@ tables (for example a 12-byte instead of 4-byte PEF row header).
 
 ## Phase now: offline formats (unattended loop)
 
-**First task of the next night:** run bs1_bench for the reference formats `pairs` and `pef` at 32/1, 64/1 and
-128/1 to create baseline rows in results.tsv. All later results are compared against these and against SIMDBP.
+**Queue for the next night (Vishwath, 2026-12-24), in this order:**
+1. `bic_pfor32_sbd_res` WITH a directory for superblock-window access: the fair, searchable version of the current
+   best. Report the directory's cost in bytes separately from the format's other bytes.
+2. A cheaper directory (e.g. one offset per group of superblocks, or Elias-Fano over group start offsets) applied to
+   the best format. Compare it against the `bic_pfor32_sbd_dir` directory (about +190 MB at 64/1).
+3. Compress the superblock level (about 0.34 GB at 64/1) with the same ideas (residuals, PFor). Report block-level and
+   superblock-level bytes separately.
+4. Parker's high/low split as a real format: high 4 bits at the superblock level, low 4 bits per posting, with the
+   corrections counted.
+5. A position code that decodes faster than binary interpolative coding (Elias-Fano, or bitmaps for dense stretches).
+   Report what it costs in size.
+
+All comparisons are size and correctness only until the access simulator exists (see below). Formats without a
+directory are not directly comparable to searchable ones (formats with a counted directory); every report keeps the
+two groups apart.
 
 Goal: understand which representations save space at block size 1 and why. Breadth before depth: every method
 family below gets one fair test before any family gets a third refinement round.
