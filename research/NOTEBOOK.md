@@ -199,6 +199,16 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (a) one fast block codec for positions, (b) an order-0 entropy coder for values (a lower-bound reference) and
    (c) a measured T56 + fused directory row exist. Default applied until you answer: no further refinement of the
    BIC/PFOR stack tonight; the next tasks come from (a)-(c).
+   Update 2026-12-24: Vishwath's queue in program.md is newer than this default and starts with a directory on that
+   stack, so the queue wins. (a)-(c) wait until the queue's items have had their test.
+19. MORNING QUESTION (2026-12-24): four points about the program.md queue, each with the default applied.
+   (a) Item 2 (high 4 bits at the superblock level, low 4 bits per posting, corrections counted) already has a measured
+   row: `sb_high_nibble`, 20261215-07, 3.239 / 3.114 / 3.021 GB. Default: treat item 2 as done and do not rerun it; say so
+   if you meant it on top of BIC positions or with a directory. (b) "Superblock-window directory" is read as "fetch the S
+   documents of one superblock", using the 20261216-06 directory unchanged. (c) Item 4 is built from your one-line
+   description, because the preprint is still not in the repo (question 12), so its row is "in the style of" only.
+   (d) parker_emails.md holds only the empty template, so no agent can check a claim against his own words. Could you
+   paste his emails in? Default: rely on the summary in research-planner.md.
 
 ## Step back 2026-12-16 (after 12 completed tasks)
 
@@ -805,3 +815,5 @@ whichever (1) and (2) leave more uncertain.
      the reference from the stored superblock level.
   8. downgraded: round trip on all terms checks rebuilt values against the input (so the size is lossless and complete),
      but no independent decoder checks the byte layout of width-0 and capped chunks on real data (17b).
+- 2026-12-24 22:35 queue 20261224-03 `bic_pfor32_sbd_res_dir` (counted directory, exact prediction 2,726,484,668 B at 64/1), -04 `clip64_bic_pfor32_sbd` (values above 64 in a second list, loss of about 386 MB expected), -05 `alt_dense_sparse` (uncompressed, about 4.4 GB expected): items 1, 3, 4 of Vishwath's program.md queue, which is newer than the step back's next tasks and replaces them.
+  Rejected for now: queue item 2 (already measured as `sb_high_nibble`, question 19a), the second clipping cutoff (choose it after -04), items 5 and 6 (next queue), and the step back's OptPFD positions, Huffman values and T56 + fused directory (after Vishwath's items).
