@@ -34,4 +34,5 @@ register! {
     alt_dense_sparse_search,
     s16_pfor128_skip,
     qmx_pfor128_skip,
+    min_nibbles_pfor,
 }
