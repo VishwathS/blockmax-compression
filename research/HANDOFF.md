@@ -278,3 +278,21 @@ width per superblock with 2 or more documents, then the residuals (superblock ma
 - The dense SIMDBP times (425.30 / 260.30 us) are the stored baseline, not rerun in this job. Only 64/1 was measured, as planned. Nothing unfinished.
 
 ## Decisions
+
+### Decision 20261226-04
+id: 20261226-04
+decision: KEEP
+reason: gate PASS, all rows round-trip yes, timing ok; 3.085 GB at 64/1 (0.082 x dense SIMDBP), A 397.27 us (0.934 x), C 210.54 us (0.809 x), lab replay, kept terms only: smallest timed layout that fits
+claim: provisional
+
+### Decision 20261226-05
+id: 20261226-05
+decision: KEEP
+reason: gate PASS, all rows round-trip yes, timing ok; 3.249 GB at 64/1 (0.087 x dense SIMDBP), A 786.97 us (1.850 x), C 330.05 us (1.268 x), lab replay, kept terms only: misses the target, kept as patched blocks plus our superblock level
+claim: provisional
+
+### Decision 20261226-06
+id: 20261226-06
+decision: KEEP
+reason: gate PASS, round trip yes, timing ok, bytes equal sb_containers_res on purpose; 3.123 GB at 64/1 (0.083 x dense SIMDBP), A 435.67 us (1.024 x), C 236.57 us (0.909 x), lab replay, kept terms only: fits, but larger and slower than 20261226-04
+claim: provisional

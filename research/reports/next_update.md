@@ -246,8 +246,11 @@ superblock selection, and the query terms that search drops are left out. All at
 | list or bitmap per superblock, AVX2 reader | 3.46 GB | 326 us (0.77 x) | 181 us (0.69 x) |
 | list or bitmap, values bit-packed, simple reader | 3.19 GB | 748 us (1.76 x) | 491 us (1.89 x) |
 | list or bitmap, values split into low 4 bits and high bits, AVX2 reader | 3.20 GB | 396 us (0.93 x) | 210 us (0.81 x) |
+| same split, no value stored when a superblock has one doc, AVX2 reader | 3.09 GB | 397 us (0.93 x) | 211 us (0.81 x) |
 | list or bitmap, residuals below the superblock max, simple reader for docs | 3.12 GB | 637 us (1.50 x) | 321 us (1.23 x) |
-| plain inverted index, blocks of 128, skip entries | 3.65 GB | 708 us (1.67 x) | 305 us (1.17 x) |
+| list or bitmap, residuals below the superblock max, AVX2 reader | 3.12 GB | 436 us (1.02 x) | 237 us (0.91 x) |
+| blocks of 128 postings, skip entries, no exceptions | 3.65 GB | 708 us (1.67 x) | 305 us (1.17 x) |
+| blocks of 128 postings, skip entries, with exceptions | 3.25 GB | 787 us (1.85 x) | 330 us (1.27 x) |
 
 The main thing I learned is that the reader mattered more than the layout. List or bitmap looked too slow at first, but the same
 bytes with an AVX2 reader take less than half the time, so at 3.46 GB it fits in +10% easily. I
@@ -259,14 +262,21 @@ I don't have to store a width. That takes values from 8 to 6.6 bits and saves 26
 
 Then I tried your high/low split on top of that. The low 4 bits of each value sit in one place and the high bits in another, and the
 superblock max tells you how many high bits there are (0 to 4). It's about the same size as the packed one (9 MB more), and with an
-AVX2 reader it fits, so at 3.20 GB it's now the smallest one I've timed that does. I haven't written an AVX2 reader for the plain
+AVX2 reader it fits at 3.20 GB. I haven't written an AVX2 reader for the plain
 packed version, so I can't say yet that the split itself is what makes it fast.
 
-Your residual idea in this layout gives 3.12 GB. That run also stops storing the value when a superblock has only one doc, since the
-superblock max already is that value. I think that part could be most or all of the gain, so I can't say yet that residuals help here.
-Dropping those single values from the 4-bit split version is what I'd try next.
+When a superblock has only one doc, its value is the superblock max, so there's no need to store it. Leaving those out of the split
+version saves 115 MB at 64 docs (170 at 32, 76 at 128) and costs no time I can measure. That gives 3.09 GB, 0.082 x the SIMDBP rows,
+and it's now the smallest one I've timed that fits in +10%.
 
-The plain inverted index row is a basic one with no exceptions for big gaps, so don't read it as the best an inverted index can do.
+Your residual idea in this layout gives 3.12 GB, also without those single values. So here it's 38 MB bigger than the split version.
+Residuals need a stored bit width per superblock, while plain values can use the superblock max as their width for free, and the stored
+widths cost more than the residuals save. With an AVX2 reader it does fit in +10%, it's just bigger and a bit slower. Residuals still win
+in the layout with exceptions further up.
+
+The last two rows are my attempt at an inverted index: doc id gaps and values in blocks of 128. Exceptions bring it from 3.65 to 3.25 GB.
+0.63 GB of that is my superblock level, so the doc part alone is 2.62 GB. The times are for reading one superblock at a time, which isn't
+how you'd search an inverted index, so please don't read them as inverted index speed.
 
 The really small versions above (interpolative doc ids and
 exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.
