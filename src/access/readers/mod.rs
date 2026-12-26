@@ -24,4 +24,5 @@ register! {
     sb_containers_packed,
     mix5_t56_sbc,
     sb_containers_res,
+    sb_containers_nibbles,
 }
