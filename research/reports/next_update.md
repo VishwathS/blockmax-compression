@@ -245,15 +245,30 @@ superblock selection, and the query terms that search drops are left out. All at
 | list or bitmap per superblock, simple reader | 3.46 GB | 695 us (1.63 x) | 468 us (1.80 x) |
 | list or bitmap per superblock, AVX2 reader | 3.46 GB | 326 us (0.77 x) | 181 us (0.69 x) |
 | list or bitmap, values bit-packed, simple reader | 3.19 GB | 748 us (1.76 x) | 491 us (1.89 x) |
+| list or bitmap, values split into low 4 bits and high bits, AVX2 reader | 3.20 GB | 396 us (0.93 x) | 210 us (0.81 x) |
+| list or bitmap, residuals below the superblock max, simple reader for docs | 3.12 GB | 637 us (1.50 x) | 321 us (1.23 x) |
+| plain inverted index, blocks of 128, skip entries | 3.65 GB | 708 us (1.67 x) | 305 us (1.17 x) |
 
 The main thing I learned is that the reader mattered more than the layout. List or bitmap looked too slow at first, but the same
-bytes with an AVX2 reader take less than half the time, so at 3.46 GB it's the smallest one I've timed that fits in +10%. I
+bytes with an AVX2 reader take less than half the time, so at 3.46 GB it fits in +10% easily. I
 haven't tuned the other readers as much, so I wouldn't say yet that it's faster than the others in general. It also makes the
 versions that store busy terms differently pointless for now, since it's smaller and faster than the 5 % one.
 
-The last row packs each superblock's values at the bit width of the superblock max. No value can be bigger than the max, so I
-don't have to store a width. That takes values from 8 to 6.6 bits and saves 264 MB. It's too slow right now, but most of that is
-the simple reader, so an AVX2 reader for it is what I'd try next. The really small versions above (interpolative doc ids and
+The bit-packed row stores each superblock's values at the bit width of the superblock max. No value can be bigger than the max, so
+I don't have to store a width. That takes values from 8 to 6.6 bits and saves 264 MB. It's too slow with the simple reader.
+
+Then I tried your high/low split on top of that. The low 4 bits of each value sit in one place and the high bits in another, and the
+superblock max tells you how many high bits there are (0 to 4). It's about the same size as the packed one (9 MB more), and with an
+AVX2 reader it fits, so at 3.20 GB it's now the smallest one I've timed that does. I haven't written an AVX2 reader for the plain
+packed version, so I can't say yet that the split itself is what makes it fast.
+
+Your residual idea in this layout gives 3.12 GB. That run also stops storing the value when a superblock has only one doc, since the
+superblock max already is that value. I think that part could be most or all of the gain, so I can't say yet that residuals help here.
+Dropping those single values from the 4-bit split version is what I'd try next.
+
+The plain inverted index row is a basic one with no exceptions for big gaps, so don't read it as the best an inverted index can do.
+
+The really small versions above (interpolative doc ids and
 exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.
 
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I guessed the dense/sparse hybrid with a directory, so

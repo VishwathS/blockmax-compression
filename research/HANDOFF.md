@@ -287,3 +287,21 @@ chunks of 256 superblocks); each chunk entry also names the first posting block 
 - Unfinished: nothing in the task. Only 64/1 was timed, as planned.
 
 ## Decisions
+
+### Decision 20261226-01
+id: 20261226-01
+decision: KEEP
+reason: round trip and timing ok; 3.123 GB at 64/1 (68.2 MB under packed), A 636.77 us (1.497 x dense SIMDBP), C 320.90 us (1.233 x), misses the time target (lab replay, kept terms only)
+claim: provisional
+
+### Decision 20261226-02
+id: 20261226-02
+decision: KEEP
+reason: round trip and timing ok; 3.201 GB at 64/1, A 396.19 us (0.932 x dense SIMDBP), C 209.66 us (0.805 x), smallest timed layout that fits the time target (lab replay, kept terms only)
+claim: provisional
+
+### Decision 20261226-03
+id: 20261226-03
+decision: KEEP
+reason: round trip and timing ok; 3.645 GB at 64/1, A 708.21 us (1.665 x dense SIMDBP), C 304.96 us (1.172 x), misses the time target, kept as an unpatched block-codec row (lab replay, kept terms only)
+claim: provisional
