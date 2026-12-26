@@ -451,6 +451,31 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    time before its reader is tuned). Proposed rule for program.md: a slow first reader parks a layout, and it gets a tuned reader only if
    its bytes would beat the smallest layout that already fits. Default applied until you answer: that rule, so both alternating variants
    are parked because of size, not rejected for speed.
+48. MORNING QUESTION (step back 2026-12-26): (after 15 tasks) Parker's first list of promising codecs has Simple8b, Simple16, VarintG8IU,
+   QMX and plain Elias-Fano, and none has a frozen-bench row as its own layout (QMX is not in program.md either). Proposed change: the queue
+   names them as their own family ("short-list codecs"), separate from the two bit-packed inverted indexes of tonight, each with a timed
+   reader. Default applied until you answer: that counting, so at most two of them may run tonight (Simple16, then VarintG8IU).
+
+## Step back 2026-12-26 (after 15 completed tasks)
+
+Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us. All claims provisional.
+Learned (26-07 to -09): alternating dense/sparse stretches now have times and miss: packed 3.444 GB (0.092 x), 1026 / 445 us (2.41 / 1.71 x);
+uncompressed 4.385 GB (0.117 x), 786 / 369 us (1.85 / 1.42 x). Dropping the group offsets from our T56 directory gives 4.146 GB (0.111 x),
+345 / 183 us (0.81 / 0.70 x): it fits and saves 383 MB, but an occupied group holds 8.3 postings, so the pairs stay the main cost. Best unchanged.
+Drift: less than before, all three left the containers. Still no frozen row: LACONIC (needs data), Simple16/8b, VarintG8IU, plain Elias-Fano,
+QMX, per-level codec choice. Separate high/low lists have only a model (3.851 GB). Parker's residual taken off the superblock sum is untried.
+Fits (at most 1.10 x): `sb_containers_nibbles_implied` 3.085 GB (smallest; 397 / 211 us, 0.93 / 0.81 x), res_simd 3.123, nibbles 3.201,
+`sb_containers_simd` 3.456, `t56sb_containers` 3.652 (borderline at A), mix5 3.826, `t56_bitmap_sizes` 4.146, `t56_bitmap` 4.529, `t56_fdir` 6.939.
+Smaller and timed: only `bic_pfor32_sbp_res_dir`, 2.864 GB, about 5.6 x at A (earlier build). Both of its reads are too slow: all maxima 835 us
+and one-superblock reads 1,632 us, against 439 us for dense SIMDBP's whole query. The bare layouts (from 2.533 GB) have no timed reader.
+Biggest unknown: how far below 3.085 GB a fitting layout can go. Counts, superblock numbers and entries are about 631 MB raw, maxima 348 MB
+(arithmetic). We are not working on it now: it is container work, and tonight's cap for that is used (question 45).
+Parker would ask: is this the preprint's layout (no, built from his description, the paper is not read)? Why is "near-random access" slow here
+(not profiled)? Is the T56 result about his directory (no, ours)? Did you try the residual subtraction (no)? End to end against ~500 us (no).
+program.md: yes, question 48. No claim downgraded: the three results are already provisional. Step back 12's "sizes but no time" is superseded.
+Next tasks: (1) Simple16 positions with skip entries and our superblock level, timed; (2) the same frame with VarintG8IU. Parker named both,
+neither has a row, and they test whether a different codec changes the picture. Neither is expected to beat 3.085 GB (assumed, no estimate yet).
+Next night: smaller counts and superblock numbers in the best layout (43a), which is where the size is most likely to come down.
 
 ## Step back 2026-12-26 (after 12 completed tasks)
 
