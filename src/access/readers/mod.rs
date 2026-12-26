@@ -23,4 +23,5 @@ register! {
     sb_containers_simd,
     sb_containers_packed,
     mix5_t56_sbc,
+    sb_containers_res,
 }
