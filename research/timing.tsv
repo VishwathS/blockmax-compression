@@ -1,0 +1,3 @@
+date	task_id	branch	commit	method	geometry	config	dataset	queries	median_us	p99_us	ns_per_number	simdbp_median_us	vs_simdbp	fits_within_10pct	maxima_median_us	superblock_median_us	label	notes
+2026-12-25 23:26	20261225-09	exp/20261225-09	7663abe	mix1_t56_sbc	64/1	A	bp_spladev3	6980	549.33	1158.65	0.457	425.30	1.292	no	215.30	331.82	lab replay, kept terms only	low_us=548.68;high_us=549.97;repeats=3;load=1.81;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-25 23:26	20261225-09	exp/20261225-09	7663abe	mix1_t56_sbc	64/1	C	bp_spladev3	6980	348.99	765.86	0.400	260.30	1.341	no	213.93	131.21	lab replay, kept terms only	low_us=348.63;high_us=349.08;repeats=3;load=1.81;hash=a551c5cf3b523d46;bench=bs1_access
