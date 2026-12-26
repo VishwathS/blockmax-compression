@@ -1,0 +1,2 @@
+== step 1: size and round trip
+bs1_bench: --sleep-secs 240 (test aid)
