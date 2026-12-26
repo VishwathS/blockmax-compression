@@ -1,3 +1,4 @@
+// Dry run 20261225-07: comment-only change, no behaviour or byte-format change.
 //! Reference format `pairs`: the simplest possible layout, used as a sanity baseline.
 //! Each level is a u32 count followed by (u32 position, u8 value) per nonzero entry.
 
