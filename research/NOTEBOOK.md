@@ -467,6 +467,11 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    247 MB (arithmetic), which leaves 64/1 at 3.197 GB or more, above the 3.085 GB that already fits; (c) gap decoding alone, patched, Simple16
    and QMX-style, on the same blocks in one session; (d) gap bytes measured apart from values, with gaps per Simple16 word, to explain why
    Simple16 beat the patched gaps by 50.3 MB. In this frame a read always decodes 128 postings, so a new gap code alone is unlikely to make it fit.
+50. MORNING QUESTION (2026-12-26 05:15): does a tree of bit masks (20261226-12) count as its own method family, or as container work, whose 2 tasks
+   for the night are used? It has no lists, no per-superblock bitmaps chosen by count, no counts and no superblock numbers, and both levels share one
+   structure. But it keeps the value coding of the best container layout, and it removes the same raw bytes that question 43a wanted to shrink next
+   night. Default applied: its own family (position sharing, family 7), one task tonight, and no tuning round for it tonight. If you count it as
+   container work, the cap was exceeded by one task.
 
 ## Step back 2026-12-26 (after 15 completed tasks)
 
@@ -1753,3 +1758,5 @@ whichever (1) and (2) leave more uncertain.
   4. downgraded: the lower time than Simple16 mixes codec and reader (vector against scalar); no mechanism claimed (49c).
   5. downgraded: the bytes rest on the scalar decoder over all terms. The timed vector decoder is checked by unit tests and by the replay hashes
      (e7d61dc3 / a551c5cf, equal to the other layouts) on kept terms at 64/1, not on every term (43d).
+- 2026-12-26 05:15 queue 20261226-12 `mask_tree_nibbles` (positions of both levels as one tree of 8-way bit masks, values as in the best that fits; expected 2.82 GB at 64/1, A 500 us = 1.18 x dense SIMDBP, C 255 us = 0.98 x), -13 `min_nibbles_pfor` (per term the smaller of `sb_containers_nibbles_implied` and `pfor128_skip`; expected 3.00 GB, A 520 us = 1.22 x, C 250 us = 0.96 x). Why now: the step back's two tasks are done and missed the time target, and the known number of occupied 8-document runs (769,455,187, NOTES.md) gives the tree's document masks by arithmetic, 206 MB less than containers plus counts at 64/1; its upper levels are only ESTIMATED. The choice task fits question 23, because both candidates are searchable and new to the choice family. Whether the tree breaks the container cap is question 50.
+  Rejected for this queue: smaller counts inside the containers (43a, container cap used), Simple8b, VarintG8IU and plain Elias-Fano (cap of two used, question 48), the 20 % mix and separate high/low lists (caps used), Parker's residual off the superblock sum (needs a new replay path, supervised), BIC/PFOR size work (frozen), a third task (nothing left that is both allowed and likely to change the picture).
