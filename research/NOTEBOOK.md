@@ -55,6 +55,9 @@ width of its largest value.
 | Containers with split values, single values left out (`sb_containers_nibbles_implied`) | Same as `sb_containers_nibbles`, except a superblock with one document stores no value. That value is the superblock maximum, which the superblock level already holds, and the document count says which superblocks these are | **Frozen bench (20261226-04): 32/1 3,344,233,318, 64/1 3,085,265,915, 128/1 2,903,358,809 B** (0.0853 / 0.0823 / 0.0797 x dense SIMDBP). vs sb_containers_nibbles **-169.7 / -115.3 / -75.6 MB (-4.8 / -3.6 / -2.5 %)**, all in the document level; vs pef 0.0 / -2.1 / -3.3 %. **Time (64/1, lab replay, kept terms only): A median 397.27 / p99 801.15 us = 0.934 x dense SIMDBP, C 210.54 / 439.33 us = 0.809 x: fits the time target at both** | Smallest layout with a timed reader that fits, at 64/1. The gain is largest at small S, where more superblocks hold one document | Values left out cost 4 to 8 bits each, so 115 to 231 million of the 347.9 million occupied superblocks (33 to 66 %) hold one document at 64/1 (bound by arithmetic, not counted). No measurable speed gain from skipping them. Document counts (347.9 MB) and superblock numbers with entries (283.1 MB) are still raw. The bare interpolative/patched best is 552 MB smaller but has no fast reader. Needs AVX2 and BMI2; the scalar path is untimed. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted; entering a chunk reads up to 256 maxima and counts. **All superblock maxima:** from the superblock level alone | as `sb_containers_nibbles`; leaving out a value that is already known is ordinary, not a new technique | KEEP; claim **provisional** (Challenges 20261226-04); BP order only |
 | Containers with residual values, tuned reader (`sb_containers_res_simd`) | Exactly the bytes of `sb_containers_res`; only the document reader is new (AVX2 and BMI2) | **Frozen bench (20261226-06): 64/1 3,122,937,041 B** (0.0833 x dense SIMDBP), equal to `sb_containers_res`; 32/1 and 128/1 as in that row. **Time (64/1, lab replay, kept terms only): A median 435.67 / p99 901.12 us = 1.024 x dense SIMDBP, C 236.57 / 507.74 us = 0.909 x: fits the time target at both**, at A by less than the drift between builds. Speed result only | Shows that most of the earlier miss (1.497 / 1.233 x) was the scalar reader: document reads fell from 548 to 344 us at A and from 232 to 146 us at C | Beaten on both axes by `sb_containers_nibbles_implied`: 37.7 MB smaller, and 38 / 26 us faster (separate builds). Not a candidate. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted; entering a chunk reads up to 256 maxima, counts and widths. **All superblock maxima:** from the superblock level alone | Parker's residuals; bit scatter instructions for unpacking are a known technique | KEEP; claim **provisional** (Challenges 20261226-06); BP order only |
 | Patched blocks with skip entries (`pfor128_skip`) | `bp128_skip` with patching: in each block of 128 postings, the gaps and the values are packed at the width that costs the fewest bytes, and the few items that do not fit are stored apart. Same 10-byte skip entries and same superblock level | **Frozen bench (20261226-05): 32/1 3,530,650,162, 64/1 3,248,837,563, 128/1 3,045,227,294 B** (0.0901 / 0.0867 / 0.0836 x dense SIMDBP). Document level 2,617,818,483 B at every S (13.95 bits per posting, was 16.06); superblock level 912.8 / 631.0 / 427.4 MB. vs bp128_skip -396.2 MB at every S (-10.9 % at 64/1); vs pef +5.6 / +3.1 / +1.4 %; vs sb_containers_nibbles_implied +163.6 MB at 64/1. **Time (64/1, lab replay, kept terms only): A median 786.97 / p99 1482.64 us = 1.850 x dense SIMDBP, C 330.05 / 630.04 us = 1.268 x: misses the target at both** | Nowhere among timed layouts. Superblock maxima are quick (73 us) | The document level is 183 MB larger than OptPFD gaps with patched values, of which 117 MB is skip entries (arithmetic). Superblock reads take 713 us at A and 257 us at C: a read decodes a whole block of 128 for a few postings (likely cause, not profiled). An inverted index would normally be searched with cursors, not with these reads, so the time says nothing about inverted-index search. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | standard: patched coding (Zukowski et al. 2006; Yan, Ding & Suel 2009) with skip entries (Moffat & Zobel 1996) | KEEP; claim **provisional** (Challenges 20261226-05); cite as "patched blocks plus our superblock level", an upper bound for an inverted index; no second round; BP order only |
+| Alternating stretches, packed, searchable (`alt_packed_sparse_skip`) | `alt_dense_packed_sparse` made searchable: crowded stretches are plain bytes, the other postings are bit-packed in chunks of 32. Stretch headers hold totals since the start of their 65,536-document region, and each chunk has a 5-byte entry (first document, widths, where its bits start), so both can be binary searched | **Frozen bench (20261226-07): 32/1 3,656,468,046, 64/1 3,444,122,376, 128/1 3,275,589,577 B** (0.0933 / 0.0919 / 0.0899 x dense SIMDBP). Document level 2,866,908,946 B at every S. vs alt_dense_packed_sparse +155.6 / +145.6 / +138.2 MB (+4.4 % at 64/1), of which 125.7 MB at the document level; vs pef +9.3 / +9.3 / +9.1 %; vs sb_containers_nibbles_implied +358.9 MB at 64/1. **Time (64/1, lab replay, kept terms only): A median 1025.81 / p99 1995.96 us = 2.412 x dense SIMDBP, C 444.81 / 900.15 us = 1.709 x: misses the target at both** | Nowhere among timed layouts. The search entries themselves are cheap (4.4 %) | This reader misses; the cause was not profiled. Superblock reads take 856 us at A and 277 us at C, the maxima pass 169 us. Whole chunks are decoded for a few postings and there are up to three searches per read, but the maxima pass has no searches and is slow too. The reader uses 64-bit loads and BMI2, not AVX2. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | our variant in the style of arXiv 2611.28555 (Parker's pointer, not read here); sampled entries as in Moffat & Zobel 1996 | KEEP; claim **provisional** (Challenges 20261226-07); not a candidate because of its size, whatever the reader; BP order only |
+| Alternating stretches, uncompressed, searchable (`alt_dense_sparse_search`) | Exactly as many bytes as `alt_dense_sparse`. Only the meaning of three 2-byte fields changed: headers hold totals since the region's start instead of counts since the previous stretch, so a reader can binary search them | **Frozen bench (20261226-09): 32/1 4,670,163,093, 64/1 4,385,079,719, 128/1 4,162,415,843 B** (0.119 / 0.117 / 0.114 x dense SIMDBP), equal to `alt_dense_sparse` as predicted: no new size evidence. **Time (64/1, lab replay, kept terms only): A median 785.90 / p99 1581.07 us = 1.848 x dense SIMDBP, C 369.45 / 759.67 us = 1.419 x: misses the target at both** | About 23 % (A) and 17 % (C) less time than the packed variant, for 941 MB more | This reader misses; not profiled. Superblock reads take 631 us at A and 216 us at C, the maxima pass 155 us (a full scan of a 721 MB level, which the header change cannot help). The boundaries were chosen for fewest bytes, not for few stretches. `t56_bitmap_sizes` of the same night is 239 MB smaller and takes less than half the time. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | our variant in the style of arXiv 2611.28555 (not read here) | KEEP; a timing of an existing layout; claim **provisional** (Challenges 20261226-09); not a candidate; BP order only |
+| Compact T56 groups without offsets (`t56_bitmap_sizes`) | `t56_bitmap` without the 2-byte offset of each occupied group. The 1-byte kind already gives a group's length, so its start is a base stored every 32 occupied groups plus the lengths of at most 31 earlier groups, added up with AVX2 | **Frozen bench (20261226-08): 32/1 4,410,947,299, 64/1 4,146,202,277, 128/1 3,931,640,835 B** (0.1126 / 0.1106 / 0.1079 x dense SIMDBP). vs t56_bitmap **-398.9 / -382.8 / -373.2 MB (-8.3 / -8.5 / -8.7 %)**; vs pef +31.5 % at 64/1. **Time (64/1, lab replay, kept terms only): A median 345.44 / p99 701.78 us = 0.812 x dense SIMDBP, C 182.81 / 371.76 us = 0.702 x: fits the time target at both** | Smallest version of the T56 groups at both levels so far. No time difference to t56_bitmap larger than build drift (about 6 %) | Beaten by `sb_containers_simd`, which is 690.6 MB smaller and no slower (326 / 181 us, another build). An occupied document group holds 8.3 postings on average (180,515,446 groups, exact from the bytes saved), so 16-bit pairs dominate and the directory was not the main cost. The scalar fallback is untimed. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | our compact directory over groups in Parker's style (our threshold); deriving offsets from lengths is a known trick | KEEP; claim **provisional** (Challenges 20261226-08); not a candidate; says nothing about Parker's own directory; BP order only |
 | LACONIC second model | 4-bit query quantization model | none | | needs another dataset | Parker | morning question |
 
 ## Current best per geometry (offline size, lossless)
@@ -102,24 +105,27 @@ dependency for +203.1 / +137.3 / +89.3 MB (measured, 20261225-04; see the next t
 alt_dense_sparse (4.670 / 4.385 / 4.162 GB, 20261224-05) belongs to neither group: its directory reaches only a region
 of 65,536 documents. The same holds for alt_dense_packed_sparse (3.501 / 3.299 / 3.137 GB, 20261224-07).
 
-**Size AND time at 64/1** (updated 2026-12-26 04:20; lab replay, kept terms only, not search latency; every layout
+**Size AND time at 64/1** (updated 2026-12-26 04:45, best unchanged by 20261226-07 to -09; lab replay, kept terms only, not search latency; every layout
 here has a timed reader for both kinds of read, using only its counted bytes). **Smallest timed layout that fits the time target:
 `sb_containers_nibbles_implied`, 3.085 GB (0.082 x dense SIMDBP), 0.934 x its time at A and 0.809 x at C** (20261226-04, provisional).
 Before it: `sb_containers_nibbles`, 3.201 GB, same time. `sb_containers_simd`, 3.456 GB, is still faster (0.765 / 0.693 x).
 Smallest of all, bare and untimed: bic_pfor32_sbd_res, 2.533 GB. Readers differ in tuning: only `sb_containers_simd`, the two
-nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document reader, so do not read the time column as a ranking of layouts.
+nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document reader (`t56_bitmap_sizes` uses AVX2 to find a group), so do not read the time column as a ranking of layouts.
 
 | layout | GB | vs dense SIMDBP size | A median / p99 us | A x SIMDBP | C median / p99 us | C x SIMDBP | fits within ~+10 %? | source |
 |---|---:|---:|---:|---:|---:|---:|---|---|
 | dense SIMDBP | 37.488 | 1 | 425 / 859* | 1 | 260 / 503* | 1 | baseline | stored number |
 | t56_fdir | 6.939 | 0.185 x | 307 / 605* | 0.72 | 175 / 340* | 0.67 | yes | program.md |
 | t56_bitmap | 4.529 | 0.121 x | 357.40 / 737.10 | 0.840 | 194.89 / 399.12 | 0.749 | yes | 20261225-11 |
+| alt_dense_sparse_search | 4.385 | 0.1170 x | 785.90 / 1581.07 | 1.848 | 369.45 / 759.67 | 1.419 | no | 20261226-09 |
+| t56_bitmap_sizes | 4.146 | 0.1106 x | 345.44 / 701.78 | 0.812 | 182.81 / 371.76 | 0.702 | yes | 20261226-08 |
 | mix5_t56_sbc | 3.826 | 0.1020 x | 432.93 / 866.60 | 1.018 | 253.23 / 541.62 | 0.973 | yes | 20261225-14 |
 | t56sb_containers | 3.652 | 0.0974 x | 465.31 / 934.80 | 1.094 | 245.47 / 507.35 | 0.943 | borderline at A, yes at C | 20261225-10 |
 | bp128_skip | 3.645 | 0.0972 x | 708.21 / 1350.83 | 1.665 | 304.96 / 597.90 | 1.172 | no (C about 1 % over the borderline band) | 20261226-03 |
 | mix1_t56_sbc | 3.562 | 0.0950 x | 549.33 / 1158.65 | 1.292 | 348.99 / 765.86 | 1.341 | no | 20261225-09 |
 | sb_containers_simd (same bytes as the next row) | 3.456 | 0.0922 x | 325.52 / 664.73 | 0.765 | 180.51 / 374.30 | 0.693 | yes | 20261225-12 |
 | sb_containers, scalar reader | 3.456 | 0.0922 x | 695 / 1,427* | 1.63 | 468 / 1,005* | 1.80 | no | program.md |
+| alt_packed_sparse_skip | 3.444 | 0.0919 x | 1025.81 / 1995.96 | 2.412 | 444.81 / 900.15 | 1.709 | no | 20261226-07 |
 | sb_containers_packed, scalar reader | 3.191 | 0.0851 x | 748.44 / 1527.07 | 1.760 | 490.60 / 1034.26 | 1.885 | no | 20261225-13 |
 | sb_containers_nibbles | 3.201 | 0.0854 x | 396.19 / 799.91 | 0.932 | 209.66 / 434.62 | 0.805 | yes | 20261226-02 |
 | **sb_containers_nibbles_implied** | 3.085 | 0.0823 x | 397.27 / 801.15 | 0.934 | 210.54 / 439.33 | 0.809 | yes | 20261226-04 |
@@ -216,7 +222,9 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (a) counters: number of stretches, sparse postings, dense bytes, zeros inside dense stretches; (b) the same layout
    with fixed 32-document spans, the only way to price free boundaries; (c) answered (20261224-07): packed sparse
    stretches bring it to 3.501 / 3.299 / 3.137 GB, 4.5-4.7 % above pef; left open are patched chunks, gaps restarted after
-   a dense stretch, packed dense values, and how much of the saving needs the new split price; (d) a counted directory inside each region; (e) the preprint itself (question 12).
+   a dense stretch, packed dense values, and how much of the saving needs the new split price; (d) a counted directory inside each region: answered (20261226-07, -09), it costs 145.6 MB
+   at 64/1 on the packed variant and nothing on the uncompressed one, and both readers miss the time target (question 46);
+   (e) the preprint itself (question 12).
 7. Which of these layouts are cheap to read? Partly answered 2026-12-25 by the replay (table "Size AND time at 64/1"; lab replay
    only). Still open: end-to-end search, and which layout under 3.6 GB can fit.
 9. (Morning question) Which layout does Parker's ~5.5-6 GB estimate for 64/1 assume (hybrid groups with his
@@ -432,6 +440,17 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    (a) smaller document counts and superblock numbers in `sb_containers_nibbles_implied`, timed; (b) Parker's residual subtraction
    from the superblock sum, which needs a new replay path and so a supervised session; (c) one end-to-end check of that layout,
    also supervised. Default applied until you answer: (a) waits for the next night; tonight runs the two tasks in the step back below.
+   Progress 2026-12-26 04:45: both families were tested in changed form (20261226-07, -09 alternating; -08 T56 directory). Best unchanged.
+46. New (20261226-07, -08, -09). Open, ranked: (a) why are the alternating readers slow? Count chunks decoded, postings used, headers and zero
+   bytes touched per read, and time the maxima pass apart from the searches. To reach 1.10 x at A (468 us) with a maxima pass of about 85 us,
+   superblock reads would have to fall from 856 to about 383 us (packed) or from 631 to about 383 us (uncompressed) (ESTIMATED, sums of
+   medians); (b) a split that charges for each stretch and each chunk entry, not only for bytes; (c) `t56_bitmap` and `t56_bitmap_sizes`
+   timed from one binary with the same maxima loop. All three are low priority: none of these layouts can become the smallest
+   as built, since they are 359 MB to 1.3 GB above `sb_containers_nibbles_implied` before any reader work.
+47. MORNING QUESTION (2026-12-26): a task's stop rule on time (no second round above 1.50 x) conflicts with question 38 (no layout is rejected on
+   time before its reader is tuned). Proposed rule for program.md: a slow first reader parks a layout, and it gets a tuned reader only if
+   its bytes would beat the smallest layout that already fits. Default applied until you answer: that rule, so both alternating variants
+   are parked because of size, not rejected for speed.
 
 ## Step back 2026-12-26 (after 12 completed tasks)
 
@@ -1614,3 +1633,49 @@ whichever (1) and (2) leave more uncertain.
      keep some of the cost.
 - 2026-12-26 04:20 queue 20261226-07 `alt_packed_sparse_skip` (alternating stretches, packed sparse part, searchable headers and one entry per 32 sparse postings; expected 3.45 GB, A 650 us = 1.53 x dense SIMDBP), -08 `t56_bitmap_sizes` (T56 groups without the 2-byte offsets, which follow from the kind bytes; expected 4.15 GB, A 372 us = 0.88 x), -09 `alt_dense_sparse_search` (uncompressed alternating stretches, same bytes, searchable headers; expected 4.385 GB, A 500 us = 1.18 x). Lab replay, kept terms only. Two departures from the step back's next tasks: (1) the unchanged `alt_dense_packed_sparse` bytes are not timed, because by layout every superblock read adds up gaps from the start of a 65,536-document region, so a miss is near certain and says little about the idea; (2) the T56 directory task removes the offsets instead of using Elias-Fano, because the estimated saving is about 380 MB instead of 5 MB.
   Rejected for this queue: smaller document counts and superblock numbers in the containers (first for the next night, question 45a; container cap used), separate high-4-bit and low-4-bit lists as in Parker's email (value-splitting cap used by -02 and -04; still only a model, 3.851 GB, so a candidate for the next night), Elias-Fano T56 directory (about 5 MB, modelled), Simple8b (parked), `pef` mixes (on hold), BIC/PFOR work (frozen).
+- 2026-12-26 04:45 result 20261226-07, KEEP, claim provisional: alt_packed_sparse_skip 3,656,468,046 / 3,444,122,376 / 3,275,589,577 B, all terms
+  round-trip, timing ok. Lab replay, kept terms only, 64/1: A median 1025.81 / p99 1995.96 us (2.412 x dense SIMDBP), C 444.81 / 900.15 us
+  (1.709 x): does not fit. Predicted 3.45 GB (met) and 650 / 290 us (ranges 500 to 850, 220 to 380): time missed by 58 / 53 %.
+  Learned: making the packed alternating layout searchable costs only 4.4 % in bytes, but this reader is far too slow. The wrong assumption was that
+  bounded searches would make a read cheap; the maxima pass (169 us), which has no searches, is slow as well. No tested explanation.
+  Eight questions: (1) both: 3.444 GB, 1026 / 445 us. (2) vs dense SIMDBP 0.0919 x size; vs sb_containers_nibbles_implied +358.9 MB and 2.58 / 2.11 x
+  the time. (3) bytes and times measured; causes of the time assumed. (4) document level independent of S, the rest depends on S and doc order;
+  time at 64/1 only. (5) unlikely as read now; it already misses in the replay. (6) lossless. (7) our variant in the style of Parker's pointer,
+  with ordinary sampled entries. (8) an untuned reader may explain part of the time; missing bytes ruled out by the round trip and by equal
+  blocks= at every S. The diff of alt_dense_packed_sparse.rs only changes visibility.
+  Challenges 20261226-07:
+  1. downgraded: "this reader misses", not "the layout is slow". It is parked because of its size (+358.9 MB against a layout that fits), which no
+     reader changes; the conflict between the stop rule and question 38 is question 47.
+  2. downgraded: "our variant, with one split price". The unchanged alt_dense_packed_sparse bytes stay untimed, and other prices untested (46b).
+  3. downgraded: no cause claimed. Searches cannot be the whole story, since the maxima pass does none (46a).
+  4. downgraded: the timed reader is checked by the replay hash (e7d61dc3 / a551c5cf, equal to the other layouts) on kept query terms at 64/1 and
+     by synthetic tests, not on every term (43d).
+- 2026-12-26 04:45 result 20261226-08, KEEP, claim provisional: t56_bitmap_sizes 4,410,947,299 / 4,146,202,277 / 3,931,640,835 B, all terms
+  round-trip, timing ok. Lab replay, kept terms only, 64/1: A median 345.44 / p99 701.78 us (0.812 x dense SIMDBP), C 182.81 / 371.76 us
+  (0.702 x): fits within ~+10 % at both. Predicted 4.15 GB (met) and 372 / 203 us (ranges 350 to 410, 190 to 225): slightly faster than both ranges.
+  Learned: the stored offsets of the T56 groups were redundant; dropping them saves 382.8 MB (8.5 %) with no time difference we can see. The
+  document level saved 361,030,892 B at 2 bytes each = 180,515,446 occupied groups, 8.3 postings per group.
+  Eight questions: (1) size; time unchanged within drift: 4.146 GB, 345 / 183 us. (2) vs dense SIMDBP 0.1106 x size; vs t56_bitmap -382.8 MB; vs
+  sb_containers_nibbles_implied, the best that fits, +1,060.9 MB, 13 % less time. (3) bytes and times measured, group count exact by
+  arithmetic. (4) size depends on S and doc order; time at 64/1 only; needs AVX2. (5) unknown; one more dependent sum per group read.
+  (6) lossless. (7) our compact directory on groups in Parker's style; known trick. (8) missing bytes: ruled out by the round trip and by the test
+  that each row is t56_bitmap's row with only the offsets cut out.
+  Challenges 20261226-08:
+  1. answered: agreed and recorded. The catalogue says it is beaten by sb_containers_simd (3,455,593,380 B, 325.52 / 180.51 us, 20261225-12).
+  2. downgraded: no speed-up is claimed. The 11 us in the maxima pass may come from the new loop, which t56_bitmap could use too (46c).
+  3. downgraded: "no time difference larger than build drift (about 6 %)", with AVX2 only.
+  4. downgraded: "our compact-bitmap variant of the T56 groups, known technique"; nothing is said about Parker's directory.
+- 2026-12-26 04:45 result 20261226-09, KEEP, claim provisional: alt_dense_sparse_search 4,670,163,093 / 4,385,079,719 / 4,162,415,843 B, equal to
+  alt_dense_sparse on purpose, all terms round-trip, timing ok. Lab replay, kept terms only, 64/1: A median 785.90 / p99 1581.07 us (1.848 x
+  dense SIMDBP), C 369.45 / 759.67 us (1.419 x): does not fit. Bytes predicted exactly; time predicted 500 / 250 us (380 to 650, 190 to 320), missed.
+  Learned: plain bytes and searchable headers are not enough for fast reads with this split and this reader. It takes 23 / 17 % less time than the
+  packed variant for 941 MB more, so unpacking is not the main cost of the family (across builds, readers not equally tuned).
+  Eight questions: (1) speed only; size unchanged at 4.385 GB. (2) vs dense SIMDBP 0.117 x size; vs t56_bitmap_sizes +238.9 MB and 2.28 / 2.02 x the
+  time; vs sb_containers_nibbles_implied +1,299.8 MB and 1.98 / 1.75 x. (3) measured; causes assumed. (4) time at 64/1, A and C only. (5) unlikely
+  as read now. (6) lossless. (7) our variant in the style of Parker's pointer. (8) an untuned reader may explain part of it; wrong answers are ruled
+  out on kept terms by the replay hash. The diff of alt_dense_sparse.rs only changes visibility.
+  Challenges 20261226-09:
+  1. downgraded: "this reader misses". Parked because of its size, not rejected for speed (question 47).
+  2. downgraded: "our variant with the fewest-bytes split". The maxima pass does not use the changed headers, and no other split was tried (46b).
+  3. answered: catalogued as a timing of an existing layout, with t56_bitmap_sizes and the best fitting layout named beside it.
+  4. downgraded: ratios to other layouts are across builds and between readers of different tuning; no claim for the time at 32/1 or 128/1.

@@ -276,3 +276,21 @@ All three equal the task's predicted bytes exactly. 64/1 is 0.117 x dense SIMDBP
 - Only 64/1 was timed; 32/1 and 128/1 have sizes only.
 
 ## Decisions
+
+### Decision 20261226-07
+id: 20261226-07
+decision: KEEP
+reason: gate PASS, all terms round-trip, timing ok; 3.444 GB at 64/1; A 1025.81 us (2.412 x dense SIMDBP), C 444.81 us (1.709 x), lab replay, kept terms only: misses the time target with this reader; parked because of its size
+claim: provisional
+
+### Decision 20261226-08
+id: 20261226-08
+decision: KEEP
+reason: gate PASS, all terms round-trip, timing ok; 4.146 GB at 64/1 (-8.5 % vs t56_bitmap); A 345.44 us (0.812 x dense SIMDBP), C 182.81 us (0.702 x), lab replay, kept terms only: fits the time target; not a candidate, sb_containers_simd is smaller and no slower
+claim: provisional
+
+### Decision 20261226-09
+id: 20261226-09
+decision: KEEP
+reason: gate PASS, all terms round-trip, timing ok; 4.385 GB at 64/1, bytes equal to alt_dense_sparse on purpose (new header meaning and reader); A 785.90 us (1.848 x dense SIMDBP), C 369.45 us (1.419 x), lab replay, kept terms only: misses the time target with this reader; parked because of its size
+claim: provisional

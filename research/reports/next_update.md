@@ -251,6 +251,9 @@ superblock selection, and the query terms that search drops are left out. All at
 | list or bitmap, residuals below the superblock max, AVX2 reader | 3.12 GB | 436 us (1.02 x) | 237 us (0.91 x) |
 | blocks of 128 postings, skip entries, no exceptions | 3.65 GB | 708 us (1.67 x) | 305 us (1.17 x) |
 | blocks of 128 postings, skip entries, with exceptions | 3.25 GB | 787 us (1.85 x) | 330 us (1.27 x) |
+| dense/sparse groups as in the second row, no stored offsets | 4.15 GB | 345 us (0.81 x) | 183 us (0.70 x) |
+| alternating dense and sparse stretches, no packing | 4.39 GB | 786 us (1.85 x) | 369 us (1.42 x) |
+| alternating stretches, sparse part bit-packed | 3.44 GB | 1026 us (2.41 x) | 445 us (1.71 x) |
 
 The main thing I learned is that the reader mattered more than the layout. List or bitmap looked too slow at first, but the same
 bytes with an AVX2 reader take less than half the time, so at 3.46 GB it fits in +10% easily. I
@@ -274,7 +277,14 @@ Residuals need a stored bit width per superblock, while plain values can use the
 widths cost more than the residuals save. With an AVX2 reader it does fit in +10%, it's just bigger and a bit slower. Residuals still win
 in the layout with exceptions further up.
 
-The last two rows are my attempt at an inverted index: doc id gaps and values in blocks of 128. Exceptions bring it from 3.65 to 3.25 GB.
+I also timed the alternating dense and sparse stretches, after changing the headers so you can binary search them. Both versions miss
++10% by a lot. This is my own version from a short description, I still haven't read the preprint, and I haven't profiled or tuned the
+readers, so it doesn't say the idea is slow. Even with a faster reader they'd be bigger than the 3.09 GB one, so I'm leaving them for now.
+
+For the dense/sparse groups, the stored offset of each group wasn't needed, since the group's type byte already gives its length.
+Dropping the offsets saves 383 MB (8.5 %) and I can't measure any slowdown. The list or bitmap version is still smaller.
+
+The two "blocks of 128 postings" rows are my attempt at an inverted index: doc id gaps and values in blocks of 128. Exceptions bring it from 3.65 to 3.25 GB.
 0.63 GB of that is my superblock level, so the doc part alone is 2.62 GB. The times are for reading one superblock at a time, which isn't
 how you'd search an inverted index, so please don't read them as inverted index speed.
 
