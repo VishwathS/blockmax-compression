@@ -29,4 +29,5 @@ register! {
     sb_containers_nibbles_implied,
     pfor128_skip,
     sb_containers_res_simd,
+    alt_packed_sparse_skip,
 }

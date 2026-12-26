@@ -11,6 +11,7 @@ use super::Bs1Format;
 
 pub mod alt_dense_packed_sparse;
 pub mod alt_dense_sparse;
+pub mod alt_packed_sparse_skip;
 pub mod bic_huff_sbd;
 pub mod bic_pfor32_sbd;
 pub mod bic_pfor32_sbd_dir;
@@ -48,6 +49,7 @@ pub mod t56sb_containers;
 pub const ALL: &[&dyn Bs1Format] = &[
     &alt_dense_packed_sparse::AltDensePackedSparse,
     &alt_dense_sparse::AltDenseSparse,
+    &alt_packed_sparse_skip::AltPackedSparseSkip,
     &bic_huff_sbd::BicHuffSbd,
     &bic_pfor32_sbd::BicPfor32Sbd,
     &bic_pfor32_sbd_dir::BicPfor32SbdDir,
