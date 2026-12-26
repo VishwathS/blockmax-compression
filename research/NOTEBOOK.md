@@ -313,6 +313,33 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    the smoke data has no stored SIMDBP time (`src/access/answers.rs:52`), so both print NA. Should a stored smoke time be added
    to exercise that path? It would test the plumbing only. Default applied: leave the frozen file alone and check the
    columns by eye on the first full-data row.
+32. MORNING QUESTION (step back 2026-12-25): program.md is out of date. It still says "size and correctness only" and
+   "latency is not measured overnight", and lists the access simulator as future supervised work, although `checkpoints/SIM2.md`
+   has full-data replay times. Proposed change: state the replay rule (within 1.10 x dense SIMDBP at 64/1, A and C), mark
+   queue item 2 done, and after 05 and 06 queue "packed superblock maxima + `sb_containers` documents", with a reader.
+   Default applied until you answer: the replay rule; 05, then 06, then that mix.
+
+## Step back 2026-12-25 (budget nearly used up: dry run complete)
+
+Learned: 20261225-07 and -08 were loop tests and taught nothing about compression (-07 timed out on a planted sleep;
+-08 is smoke data, 2,400 B, 0.23 us, x SIMDBP NA). The news this notebook had not recorded is SIM2 (`checkpoints/SIM2.md`;
+64/1 config A; lab replay, kept terms only; not in timing.tsv; no reviewer, so provisional): dense SIMDBP 37.49 GB, 439 us.
+Drift: not in these two tasks. Untested: LACONIC (needs data). No block-size-1 row yet for Simple16/8b, VarintG8IU, plain
+Elias-Fano, separate high/low lists (size model only) or a per-level codec choice.
+Within 1.10 x SIMDBP (483 us A, 294 us C): only `t56_fdir` (6.94 GB; 301 / 170 us) and SIMDBP. `t56_fdir` is the smallest.
+Keeping smaller ones out: `sb_containers` (3.46 GB, 696 / 472 us) loses mainly on reading all superblock maxima (323 vs
+SIMDBP's 100 us at A); its one-superblock reads are close (372 vs 337 us; faster at C). `pef` (3.15 GB, 916 us) and
+`bic_pfor32_sbp_res_dir` (2.86 GB, 2,476 us) lose on both parts.
+Biggest unknown: whether anything well under 6.94 GB fits. Packed maxima plus container documents might (about 460-470 us
+at A, ADDING MEDIANS, not measured; size not worked out). Not yet being worked on.
+Parker would ask: why not SIMDBP or T56 maxima with containers underneath? How does 6.94 GB compare with your 5.5-6 GB
+layout (still unknown, question 9)? Does the replay hold in real search (a past replay was 8x low)?
+Downgrades (provisional): "speed unknown / read cost unmeasured" above is out of date for the six layouts SIM2 timed.
+`bic_pfor32_sbd_res_dir` must not be read as a usable one-superblock best (10,579 us, sampled queries: it decodes whole
+terms), and the BIC/PFOR "best" rows are size results only, far outside the budget where timed.
+program.md: yes, see question 32.
+Next tasks: 20261225-05 (Huffman on residuals) and -06 (Simple8b positions) because Vishwath's queue names them and neither
+has run (both size only, replay NA without readers); then the packed-maxima + containers mix, the direct test of the gap.
 
 ## Step back 2026-12-25 (budget nearly used up: coder run cap reached (20/20; 20261225-05 20261225-06 stay queued))
 
