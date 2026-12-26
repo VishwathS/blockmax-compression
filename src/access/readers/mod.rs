@@ -21,4 +21,5 @@ register! {
     t56sb_containers,
     t56_bitmap,
     sb_containers_simd,
+    sb_containers_packed,
 }

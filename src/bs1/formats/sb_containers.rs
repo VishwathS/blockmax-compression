@@ -21,9 +21,9 @@ use crate::bs1::{Bs1Format, Encoded, Posting};
 pub struct SbContainers;
 
 /// Superblocks per chunk.
-const CHUNK: u32 = 256;
+pub(crate) const CHUNK: u32 = 256;
 /// Bytes of one chunk entry.
-const ENTRY: usize = 11;
+pub(crate) const ENTRY: usize = 11;
 /// From this many occupied superblocks on, their numbers are a 32-byte bitmap.
 const DENSE: usize = 32;
 
@@ -49,19 +49,19 @@ pub(crate) fn container_len(k: usize, sb: u32) -> usize {
 }
 
 /// One parsed chunk; the three slices have one item per occupied superblock.
-struct Chunk<'a> {
-    number: u32,
+pub(crate) struct Chunk<'a> {
+    pub(crate) number: u32,
     /// Superblock numbers inside the chunk (decoded from the array or bitmap).
-    locals: Vec<u8>,
-    maxima: &'a [u8],
+    pub(crate) locals: Vec<u8>,
+    pub(crate) maxima: &'a [u8],
     /// Documents - 1 of each superblock.
-    counts: &'a [u8],
+    pub(crate) counts: &'a [u8],
     /// Offset of this chunk's body in `blocks`.
-    blocks_at: usize,
+    pub(crate) blocks_at: usize,
 }
 
 /// The chunk entries (empty for an empty term).
-fn entries(superblocks: &[u8]) -> &[[u8; ENTRY]] {
+pub(crate) fn entries(superblocks: &[u8]) -> &[[u8; ENTRY]] {
     if superblocks.is_empty() {
         return &[];
     }
@@ -69,7 +69,7 @@ fn entries(superblocks: &[u8]) -> &[[u8; ENTRY]] {
     superblocks[2..2 + count * ENTRY].as_chunks::<ENTRY>().0
 }
 
-fn parse_chunk<'a>(superblocks: &'a [u8], e: &[u8; ENTRY]) -> Chunk<'a> {
+pub(crate) fn parse_chunk<'a>(superblocks: &'a [u8], e: &[u8; ENTRY]) -> Chunk<'a> {
     let n = usize::from(e[2]) + 1;
     let at = u32::from_le_bytes([e[3], e[4], e[5], e[6]]) as usize;
     let body = &superblocks[at..];
