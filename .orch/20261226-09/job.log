@@ -1,0 +1,29 @@
+== step 1: size and round trip
+bs1_bench: format alt_dense_sparse_search | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 5 s
+bs1_bench: 4097/28638 terms, 10 s
+bs1_bench: 6145/28638 terms, 14 s
+bs1_bench: 8193/28638 terms, 23 s
+bs1_bench: 10241/28638 terms, 34 s
+bs1_bench: 12289/28638 terms, 44 s
+bs1_bench: 14337/28638 terms, 54 s
+bs1_bench: 16385/28638 terms, 64 s
+bs1_bench: 18433/28638 terms, 74 s
+bs1_bench: 20481/28638 terms, 84 s
+bs1_bench: 22529/28638 terms, 94 s
+bs1_bench: 24577/28638 terms, 104 s
+bs1_bench: 26625/28638 terms, 115 s
+bs1_bench: 32/1 total 4670163093 B (24.8918 bits/posting), round trip yes
+bs1_bench: 64/1 total 4385079719 B (23.3723 bits/posting), round trip yes
+bs1_bench: 128/1 total 4162415843 B (22.1855 bits/posting), round trip yes
+bs1_bench: DONE in 121.9 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+6980 queries, 10760 terms, 10 s
+alt_dense_sparse_search: encoded, 8 s
+alt_dense_sparse_search 64/1 A: 30 s, load 2.32 -> 1.87, involuntary switches 36 -> 183, hash e7d61dc35338e467
+alt_dense_sparse_search 64/1 C: 14 s, load 1.87 -> 1.68, involuntary switches 201 -> 274, hash a551c5cf3b523d46
+2026-12-26 04:39	20261226-09	exp/20261226-09	293aaa2	alt_dense_sparse_search	64/1	A	bp_spladev3	6980	785.90	1581.07	0.987	425.30	1.848	no	155.45	631.25	lab replay, kept terms only	low_us=782.12;high_us=802.86;repeats=3;load=1.68;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-26 04:39	20261226-09	exp/20261226-09	293aaa2	alt_dense_sparse_search	64/1	C	bp_spladev3	6980	369.45	759.67	0.595	260.30	1.419	no	151.98	215.72	lab replay, kept terms only	low_us=369.12;high_us=369.77;repeats=3;load=1.68;hash=a551c5cf3b523d46;bench=bs1_access
+timing done in 62 s
