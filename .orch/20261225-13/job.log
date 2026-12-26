@@ -1,0 +1,29 @@
+== step 1: size and round trip
+bs1_bench: format sb_containers_packed | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 8 s
+bs1_bench: 4097/28638 terms, 16 s
+bs1_bench: 6145/28638 terms, 20 s
+bs1_bench: 8193/28638 terms, 35 s
+bs1_bench: 10241/28638 terms, 49 s
+bs1_bench: 12289/28638 terms, 64 s
+bs1_bench: 14337/28638 terms, 78 s
+bs1_bench: 16385/28638 terms, 92 s
+bs1_bench: 18433/28638 terms, 106 s
+bs1_bench: 20481/28638 terms, 121 s
+bs1_bench: 22529/28638 terms, 135 s
+bs1_bench: 24577/28638 terms, 149 s
+bs1_bench: 26625/28638 terms, 164 s
+bs1_bench: 32/1 total 3499100388 B (18.6500 bits/posting), round trip yes
+bs1_bench: 64/1 total 3191096878 B (17.0084 bits/posting), round trip yes
+bs1_bench: 128/1 total 2973102694 B (15.8465 bits/posting), round trip yes
+bs1_bench: DONE in 174.2 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+6980 queries, 10760 terms, 10 s
+sb_containers_packed: encoded, 10 s
+sb_containers_packed 64/1 A: 28 s, load 2.07 -> 1.65, involuntary switches 38 -> 174, hash e7d61dc35338e467
+sb_containers_packed 64/1 C: 19 s, load 1.65 -> 1.46, involuntary switches 192 -> 281, hash a551c5cf3b523d46
+2026-12-25 23:58	20261225-13	exp/20261225-13	9d1379a	sb_containers_packed	64/1	A	bp_spladev3	6980	748.44	1527.07	0.536	425.30	1.760	no	316.42	429.39	lab replay, kept terms only	low_us=747.29;high_us=749.29;repeats=3;load=1.46;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-25 23:58	20261225-13	exp/20261225-13	9d1379a	sb_containers_packed	64/1	C	bp_spladev3	6980	490.60	1034.26	0.474	260.30	1.885	no	315.97	173.52	lab replay, kept terms only	low_us=490.46;high_us=490.85;repeats=3;load=1.46;hash=a551c5cf3b523d46;bench=bs1_access
+timing done in 67 s
