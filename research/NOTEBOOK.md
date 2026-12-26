@@ -355,6 +355,35 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    and 20261225-10 passes by only 2.5 us. Default applied: the planner writes "borderline" by hand, and timing.tsv keeps its "yes".
    (b) Remove the remaining line "All comparisons are size and correctness only until the access simulator exists", which your
    newer queue text already replaces. Default applied: ignore that line.
+36. MORNING QUESTION (step back 2026-12-25): should program.md's queue change order? Proposed: item 4 (faster and smaller
+   containers) goes next, then the 5 % mix; the Elias-Fano half of item 3 is skipped (modelled saving about 5 MB of 4.529 GB,
+   under the 2 % rule); the three mixes with `pef` wait (ESTIMATED about 680 us at A for 1 %, if it closes the same share of
+   the gap as the `sb_containers` mix did). Default applied until you answer: exactly that.
+
+## Step back 2026-12-25 (after 3 completed tasks)
+
+All times are lab replay, kept terms only, 64/1; A / C are the two search configs. SIMDBP means our dense-row baseline.
+
+Learned (tasks 09, 10, 11; all provisional): two layouts far smaller than SIMDBP (37.488 GB, 425 / 260 us) fit the time
+target. A bitmap directory over non-empty groups (`t56_bitmap`) is 4.529 GB at 357 / 195 us. Fast superblock maxima over
+containers (`t56sb_containers`) is 3.652 GB at 465 / 245 us. Putting the busiest 1 % of terms in the fast layout (3.562 GB,
+549 / 349 us) misses, and buys much less time than changing the superblock level for every term.
+Drift: no, the three tasks were three different families. Untested: LACONIC (needs data). Within tested families there is
+no frozen row for Simple16/8b, VarintG8IU, plain Elias-Fano, separate high/low lists or a per-level codec choice. Residuals,
+value splitting and alternating stretches have sizes but no timed reader of their own.
+Fits (A at most about 468 us): `t56_fdir` 6.939 GB, `t56_bitmap` 4.529 GB, `t56sb_containers` 3.652 GB (1.094 x at A, only
+2.5 us inside, so borderline given about 6 % between builds). What keeps smaller ones out: in `sb_containers` (3.456 GB) the
+superblock maxima pass (323 us against about 100 for SIMDBP). Once that is fast, the document reads are most of the time
+(370 of 465 us), so smaller values or counts have little room at A unless the container reader gets faster.
+Biggest unknown: can any layout under about 3.5 GB fit, and do these replay times hold in real search? The queue works on
+the first. Nothing works on the second (needs a supervised session with end-to-end search).
+Parker would ask: is this end to end (no)? How does it compare with your ~500 us, 5.5 to 6 GB layout at 64/1 (unknown to
+us, question 9; our replay times are not comparable with it)? What does subtracting residuals from the superblock score,
+your suggestion, cost in time (not tried)? Which terms in the 1 % mix make it 106 MB bigger, not the predicted 62?
+program.md: yes, a queue order change, question 36. No claim downgraded: every recent one is already provisional.
+Next tasks: (1) `sb_containers_simd`, same bytes with a tuned reader, to learn whether 3.456 GB fails because of the layout
+or the reader; (2) `sb_containers` with packed values, to price the next size step in time; (3) the 5 % mix if budget
+remains, for a second point on the size and time curve.
 
 ## Step back 2026-12-25 (budget nearly used up: coder run cap reached (20/20; 20261225-05 20261225-06 stay queued))
 
