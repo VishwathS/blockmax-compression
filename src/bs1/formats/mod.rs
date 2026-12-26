@@ -23,6 +23,7 @@ pub mod bic_vpack32_sbd;
 pub mod bp128_skip;
 pub mod clip128_bic_pfor32_sbd;
 pub mod clip64_bic_pfor32_sbd;
+pub mod mask_tree_nibbles;
 pub mod mix1_t56_sbc;
 pub mod mix5_t56_sbc;
 pub mod optpfd_pfor32_sbd;
@@ -65,6 +66,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &bp128_skip::Bp128Skip,
     &clip128_bic_pfor32_sbd::Clip128BicPfor32Sbd,
     &clip64_bic_pfor32_sbd::Clip64BicPfor32Sbd,
+    &mask_tree_nibbles::MaskTreeNibbles,
     &mix1_t56_sbc::Mix1T56Sbc,
     &mix5_t56_sbc::Mix5T56Sbc,
     &optpfd_pfor32_sbd::OptpfdPfor32Sbd,
