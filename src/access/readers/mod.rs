@@ -31,4 +31,5 @@ register! {
     sb_containers_res_simd,
     alt_packed_sparse_skip,
     t56_bitmap_sizes,
+    alt_dense_sparse_search,
 }

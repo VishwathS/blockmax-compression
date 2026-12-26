@@ -41,11 +41,11 @@ impl Bs1Format for AltDenseSparse {
 }
 
 /// Bytes of one region table entry.
-pub(super) const ENTRY: usize = 10;
+pub(crate) const ENTRY: usize = 10;
 /// Bytes of one dense stretch header.
 pub(super) const HEADER: u64 = 6;
 /// Bytes of one sparse posting (u16 slot and u8 value).
-const SPARSE: u64 = 3;
+pub(super) const SPARSE: u64 = 3;
 
 /// How one posting is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +216,7 @@ pub(super) fn encode_table(postings: &[Posting], encode_region: EncodeRegion) ->
     row
 }
 
-pub(super) fn u16_at(bytes: &[u8], at: usize) -> u16 {
+pub(crate) fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 
