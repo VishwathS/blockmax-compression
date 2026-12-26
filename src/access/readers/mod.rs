@@ -35,4 +35,5 @@ register! {
     s16_pfor128_skip,
     qmx_pfor128_skip,
     mask_tree_nibbles,
+    min_nibbles_pfor,
 }
