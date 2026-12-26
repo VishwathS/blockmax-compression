@@ -17,4 +17,5 @@ register! {
     t56_fdir,
     bic_pfor32_sbd_res_dir,
     bic_pfor32_sbp_res_dir,
+    t56_bitmap,
 }
