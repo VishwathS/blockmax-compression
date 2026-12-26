@@ -18,4 +18,5 @@ register! {
     bic_pfor32_sbd_res_dir,
     bic_pfor32_sbp_res_dir,
     mix1_t56_sbc,
+    t56sb_containers,
 }

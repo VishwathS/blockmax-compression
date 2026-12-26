@@ -50,7 +50,7 @@ fn records(len: u32) -> usize {
     (len.div_ceil(GROUP) as usize).div_ceil(SLOTS)
 }
 
-fn encode_row(len: u32, postings: &[Posting]) -> Vec<u8> {
+pub(crate) fn encode_row(len: u32, postings: &[Posting]) -> Vec<u8> {
     let kernel = Kernel::best(16);
     let count = records(len);
     let mut directory = Vec::with_capacity(count * RECORD);

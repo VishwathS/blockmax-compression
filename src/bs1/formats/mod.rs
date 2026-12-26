@@ -33,6 +33,7 @@ pub mod sb_high_nibble;
 pub mod simdbp;
 pub mod t56_bitmap;
 pub mod t56_fdir;
+pub mod t56sb_containers;
 
 /// Every registered format. Names must be unique.
 pub const ALL: &[&dyn Bs1Format] = &[
@@ -60,6 +61,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &simdbp::Simdbp,
     &t56_bitmap::T56Bitmap,
     &t56_fdir::T56Fdir,
+    &t56sb_containers::T56sbContainers,
 ];
 
 /// Looks a format up by name.

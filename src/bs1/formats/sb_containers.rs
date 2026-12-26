@@ -28,7 +28,7 @@ const ENTRY: usize = 11;
 const DENSE: usize = 32;
 
 /// Appends the positions (each < 8 * `bytes`) as a bitmap, least significant bit first.
-fn push_bitmap(out: &mut Vec<u8>, bytes: usize, positions: impl Iterator<Item = u32>) {
+pub(crate) fn push_bitmap(out: &mut Vec<u8>, bytes: usize, positions: impl Iterator<Item = u32>) {
     let start = out.len();
     out.resize(start + bytes, 0);
     for p in positions {
@@ -44,7 +44,7 @@ fn set_bits(bitmap: &[u8]) -> impl Iterator<Item = u8> + '_ {
 }
 
 /// Bytes of the container that holds `k` documents.
-fn container_len(k: usize, sb: u32) -> usize {
+pub(crate) fn container_len(k: usize, sb: u32) -> usize {
     k.min(sb as usize / 8)
 }
 
@@ -88,7 +88,13 @@ fn parse_chunk<'a>(superblocks: &'a [u8], e: &[u8; ENTRY]) -> Chunk<'a> {
 }
 
 /// Appends the postings of one superblock: `origin` is its first document.
-fn push_postings(out: &mut Vec<Posting>, origin: u32, sb: u32, container: &[u8], values: &[u8]) {
+pub(crate) fn push_postings(
+    out: &mut Vec<Posting>,
+    origin: u32,
+    sb: u32,
+    container: &[u8],
+    values: &[u8],
+) {
     let docs = |p: u8| origin + u32::from(p);
     // An array is shorter than sb/8 bytes; a bitmap is exactly sb/8 bytes.
     if container.len() < sb as usize / 8 {
