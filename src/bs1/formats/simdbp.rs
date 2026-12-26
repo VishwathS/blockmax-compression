@@ -1,3 +1,4 @@
+// Task 20261225-08 (dry run): comment only, no behaviour change.
 //! Parker's dense SIMDBP rows, built from occupied groups only.
 use crate::bs1::{Bs1Format, Encoded, Posting};
 use crate::{SimdBp256, simdbp::Kernel};
