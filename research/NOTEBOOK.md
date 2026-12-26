@@ -1183,3 +1183,5 @@ whichever (1) and (2) leave more uncertain.
   7. downgraded: bp_spladev3 in BP order only (29e).
 - 2026-12-25 03:20 night 20261224-2234 ended (coder run cap 20/20): 10 tasks kept, all provisional, size only; 20261225-05 and -06 not run, first next night.
   Learned: bare best unchanged (2.533 GB at 64/1); one-superblock access now costs 2.726 GB and both reads 2.864 GB; read cost is the biggest unknown. See MORNING_REPORT.md.
+- 2026-12-25 16:02 DRY RUN queue 20261225-07 `pairs`, -08 `simdbp`: comment-only edits that test the orchestrator, not research; their rows are not findings.
+  Rejected for this queue: the step back's next tasks (Huffman on residuals, Simple8b positions), because the dry run prescribes two trivial tasks; they stay first for the next real night.
