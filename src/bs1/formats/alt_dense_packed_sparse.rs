@@ -54,16 +54,16 @@ impl Bs1Format for AltDensePackedSparse {
 /// Sparse postings per chunk.
 const CHUNK: usize = 32;
 /// Price of one sparse posting, in bytes, used to choose the split.
-const PRICE: u64 = 2;
+pub(super) const PRICE: u64 = 2;
 
 /// Number of bits needed to write `x` (0 for 0).
-fn width(x: u32) -> u32 {
+pub(super) fn width(x: u32) -> u32 {
     u32::BITS - x.leading_zeros()
 }
 
 /// Appends values of up to 16 bits to a byte vector, least significant bit first.
 #[derive(Default)]
-struct BitWriter {
+pub(super) struct BitWriter {
     out: Vec<u8>,
     /// Bits not yet written out (always fewer than 8 between calls).
     pending: u32,
@@ -71,7 +71,7 @@ struct BitWriter {
 }
 
 impl BitWriter {
-    fn put(&mut self, value: u32, bits: u32) {
+    pub(super) fn put(&mut self, value: u32, bits: u32) {
         self.pending |= value << self.count;
         self.count += bits;
         while self.count >= 8 {
@@ -82,7 +82,7 @@ impl BitWriter {
     }
 
     /// Pads the last byte with zeros and returns the bytes.
-    fn finish(mut self) -> Vec<u8> {
+    pub(super) fn finish(mut self) -> Vec<u8> {
         if self.count > 0 {
             self.out.push(self.pending as u8);
         }
@@ -91,7 +91,7 @@ impl BitWriter {
 }
 
 /// Reads `bits` (at most 16) starting at bit number `at`.
-fn get(stream: &[u8], at: usize, bits: u32) -> u32 {
+pub(super) fn get(stream: &[u8], at: usize, bits: u32) -> u32 {
     // 16 bits starting at any position in a byte span at most 3 bytes.
     let mut word = 0u32;
     for (i, &byte) in stream.iter().skip(at / 8).take(3).enumerate() {
@@ -127,7 +127,7 @@ fn pack(sparse: &[(u16, u8)]) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// (gap width, value width) from a chunk header byte.
-fn widths(header: u8) -> (u32, u32) {
+pub(super) fn widths(header: u8) -> (u32, u32) {
     (u32::from(header & 31), u32::from(header >> 5) + 1)
 }
 
