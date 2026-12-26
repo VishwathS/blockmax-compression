@@ -1242,3 +1242,5 @@ whichever (1) and (2) leave more uncertain.
   2. downgraded: the times prove only that the timing step runs. A's repeats span 0.21 to 0.26 us, and p99 of 5 queries is the slowest one.
   3. answered: the full-data prediction is marked untested above.
   4. answered: the smoke4 row is in neither the catalogue nor the best tables (this entry; dataset column in results.tsv).
+- 2026-12-25 16:12 DRY RUN dry-20261225-1602 ended (dry run complete): 20261225-07 dropped (planned timeout), -08 kept (smoke data); 20261225-05 and -06 still first next night.
+  Learned: the loop works end to end except the untested x SIMDBP column; no compression result, current best unchanged. `t56_bitmap` (4.529 GB at 64/1) is untimed and worth a reader. See MORNING_REPORT.md.
