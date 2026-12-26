@@ -122,7 +122,7 @@ fn unpack_stream(bytes: &[u8], width: u8, out: &mut [u32]) {
 }
 
 /// Appends items as a plain bit stream, filled up to a whole byte.
-fn push_stream(out: &mut Vec<u8>, items: &[u32], width: u8) {
+pub(crate) fn push_stream(out: &mut Vec<u8>, items: &[u32], width: u8) {
     let mut bits = BitWriter::default();
     for &x in items {
         bits.push(u64::from(x), usize::from(width));
@@ -160,7 +160,7 @@ pub(crate) fn find_block(
     lo
 }
 
-fn offset(n: usize) -> [u8; 4] {
+pub(crate) fn offset(n: usize) -> [u8; 4] {
     u32::try_from(n).expect("offset exceeds u32").to_le_bytes()
 }
 
@@ -204,7 +204,7 @@ fn encode_documents(postings: &[Posting]) -> Vec<u8> {
     out
 }
 
-fn encode_superblocks(sb: u32, postings: &[Posting]) -> Vec<u8> {
+pub(crate) fn encode_superblocks(sb: u32, postings: &[Posting]) -> Vec<u8> {
     let maxima = superblock_maxima(postings, sb);
     let chunks: Vec<_> = maxima.chunk_by(|a, b| a.0 / CHUNK == b.0 / CHUNK).collect();
     let count = u16::try_from(chunks.len()).expect("too many chunks for a u16 count");

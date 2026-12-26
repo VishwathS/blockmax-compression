@@ -26,4 +26,5 @@ register! {
     sb_containers_res,
     sb_containers_nibbles,
     bp128_skip,
+    pfor128_skip,
 }
