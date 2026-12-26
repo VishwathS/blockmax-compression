@@ -404,6 +404,32 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    without new metadata, then 40c. Default applied until you answer: 40b on the nibble layout may run tonight, as the second task of the
    value-splitting family; 40c is container work and waits for the next night (2-task cap).
 
+42. MORNING QUESTION (step back 2026-12-26): should program.md count work inside the containers as container work for the
+   2-tasks-per-family cap? Residual and 4-bit split tasks were counted as their own families, so most recent tasks changed one layout.
+   Also proposed: time dense SIMDBP in the same session as every new format (question 35a). Default applied until you answer: at most
+   two more tasks on container layouts tonight (20261226 queue after this step back), and the other task goes outside them.
+
+## Step back 2026-12-26 (after 9 completed tasks)
+
+Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us.
+Learned (26-01 to -03): the 4-bit split (`sb_containers_nibbles`, 3.201 GB, 0.085 x) fits at 396 / 210 us (0.93 / 0.81 x). Residuals in containers
+give 3.123 GB (0.083 x) at 637 / 321 us (1.50 / 1.23 x); an unpatched block-coded inverted index gives 3.645 GB (0.097 x) at 708 / 305 us (1.67 / 1.17 x).
+Residuals are not shown to save bytes here: dropping one-document values alone is estimated at 135-170 MB, more than the 68 MB gain over packed.
+Drift: yes, towards containers (question 42). No frozen row yet: LACONIC (needs data), Simple16/8b, VarintG8IU, plain Elias-Fano, per-level codec
+choice. Separate high/low lists have only a model (3.851 GB).
+Fits (at most 1.10 x): `sb_containers_nibbles` 3.201 GB (smallest), `sb_containers_simd` 3.456, `t56sb_containers` 3.652 (borderline at A),
+mix5 3.826, `t56_bitmap` 4.529, `t56_fdir` 6.939. What keeps smaller ones out: residual containers fail on document reads (548 us at A; about 380
+would fit, estimated); packed on scalar maxima (316 us, on purpose) and documents (429); interpolative/patched layouts decode in both reads.
+Biggest unknown: how far below 3.2 GB a layout can go and still fit, and whether replay holds in end-to-end search. The first is only partly
+being worked on (no tuned reader for compressed positions, bare best 2.533 GB); the second needs a supervised session and nothing is running on it.
+Parker would ask: did you subtract residual x query weight from the superblock sum, as in his email (no, the reader rebuilds each value)? Does the
+4-bit split itself make reads faster (unknown: packed has no tuned reader)? Why is your inverted index 3.6 GB when he quotes 1.5-2 GB (unpatched
+codec plus a 631 MB superblock level, so it is a weak reference)? Is this end to end (no)?
+program.md: yes, question 42. No claim downgraded (all of 26-01 to -03 are already provisional); "residuals and splitting have no timed reader" is superseded.
+Next tasks: (1) nibbles without the values of one-document superblocks (about 3.03-3.07 GB, estimated; question 40b); (2) a patched block codec with
+skip entries, timed, as a fairer inverted-index reference outside containers (40d); (3) a tuned reader for the unchanged `sb_containers_res` bytes,
+to see whether 3.123 GB can fit (residual family's second task).
+
 ## Step back 2026-12-26 (after 6 completed tasks)
 
 Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us. All claims provisional.
