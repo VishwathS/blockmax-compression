@@ -496,6 +496,15 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    Proposed: a family is a way of coding one part (positions, values, superblock level, choice between layouts), and a reader-only round counts
    toward it. The mask tree is then position sharing (family 7), with one task used tonight. Default applied until you answer: that reading, so
    one mask tree reader task and one per-term choice task may run tonight.
+54. MORNING QUESTION (2026-12-26 05:45): the per-term choice task of question 53 now chooses by query traffic, not by bytes. Is that fine?
+   Counting strictly, "choice between layouts" already had three tasks tonight (20261225-09, -14, 20261226-13), so this is a fourth. Reason for the
+   change: at 64/1 the tree's document masks (1 root byte plus at most min(k, 8) leaves for k documents) are never larger than the containers' count plus
+   positions, so apart from small chunk fields the containers can only win on the superblock numbers of very sparse terms. Choosing by bytes should
+   therefore save little (argued from the layouts, not measured; at 128/1 it could save more). Choosing by traffic goes at the time miss instead.
+   Default applied until you answer: it runs once (20261226-15), with no other cut-off tonight.
+55. New idea (2026-12-26 05:45, untested): every superblock with 2 or more documents has at least one document whose value equals the stored
+   maximum. Storing which document that is, instead of its value, would save roughly 2 to 4 bits per such superblock, 30 to 115 MB at 64/1
+   (ESTIMATED from 117 to 233 million such superblocks). It extends 20261226-04 and is value coding, whose tasks for tonight are used.
 
 ## Step back 2026-12-26 (after 19 completed tasks)
 
@@ -1840,3 +1849,6 @@ whichever (1) and (2) leave more uncertain.
   3. answered: recorded as a negative result, not a candidate, and no slowdown is claimed. One correction: it is not beaten on size by the
      containers, it is 3.1 MB smaller; the current-best text says so.
   4. answered: the synthetic thresholds (23 to 25 and 48 postings) are in the coder's report only, not in any finding.
+
+- 2026-12-26 05:45 queue 20261226-14 `mask_tree_nibbles_simd` (same bytes, 2.829 GB, faster running sum; expected A 465 us = 1.09 x dense SIMDBP, C 260 us = 1.00 x), -15 `mix5_containers_tree` (busiest 5 % of terms in the containers, rest in the mask tree; expected 2.856 GB, A 449 us = 1.06 x, C 234 us = 0.90 x): the step back's task 1, and its choice task changed from "fewer bytes" to "query traffic" (question 54).
+  Rejected: smaller of tree and containers per term (arithmetic in question 54), stored running totals (wait for -14), Simple8b / VarintG8IU / plain Elias-Fano and new value codings (caps used), Parker's residual off the superblock sum (needs a new replay path). Only two tasks, because no third one was inside the caps.
