@@ -1,0 +1,29 @@
+== step 1: size and round trip
+bs1_bench: format mask_tree_nibbles | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 16 s
+bs1_bench: 4097/28638 terms, 32 s
+bs1_bench: 6145/28638 terms, 42 s
+bs1_bench: 8193/28638 terms, 68 s
+bs1_bench: 10241/28638 terms, 93 s
+bs1_bench: 12289/28638 terms, 120 s
+bs1_bench: 14337/28638 terms, 146 s
+bs1_bench: 16385/28638 terms, 170 s
+bs1_bench: 18433/28638 terms, 195 s
+bs1_bench: 20481/28638 terms, 221 s
+bs1_bench: 22529/28638 terms, 247 s
+bs1_bench: 24577/28638 terms, 272 s
+bs1_bench: 26625/28638 terms, 299 s
+bs1_bench: 32/1 total 2881354759 B (15.3575 bits/posting), round trip yes
+bs1_bench: 64/1 total 2828507763 B (15.0758 bits/posting), round trip yes
+bs1_bench: 128/1 total 2880282618 B (15.3518 bits/posting), round trip yes
+bs1_bench: DONE in 317.2 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+6980 queries, 10760 terms, 10 s
+mask_tree_nibbles: encoded, 10 s
+mask_tree_nibbles 64/1 A: 21 s, load 2.43 -> 2.02, involuntary switches 32 -> 153, hash e7d61dc35338e467
+mask_tree_nibbles 64/1 C: 12 s, load 2.02 -> 1.86, involuntary switches 171 -> 237, hash a551c5cf3b523d46
+2026-12-26 05:22	20261226-12	exp/20261226-12	79b17fd	mask_tree_nibbles	64/1	A	bp_spladev3	6980	553.86	1104.48	0.391	425.30	1.302	no	112.55	440.25	lab replay, kept terms only	low_us=553.29;high_us=553.95;repeats=3;load=1.86;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-26 05:22	20261226-12	exp/20261226-12	79b17fd	mask_tree_nibbles	64/1	C	bp_spladev3	6980	298.82	601.60	0.282	260.30	1.148	no	112.09	185.15	lab replay, kept terms only	low_us=298.62;high_us=298.91;repeats=3;load=1.86;hash=a551c5cf3b523d46;bench=bs1_access
+timing done in 53 s
