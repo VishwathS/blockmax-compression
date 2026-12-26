@@ -41,6 +41,7 @@ pub mod sb_containers_simd;
 pub mod sb_high_nibble;
 pub mod simdbp;
 pub mod t56_bitmap;
+pub mod t56_bitmap_sizes;
 pub mod t56_fdir;
 pub mod t56sb_containers;
 
@@ -78,6 +79,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &sb_high_nibble::SbHighNibble,
     &simdbp::Simdbp,
     &t56_bitmap::T56Bitmap,
+    &t56_bitmap_sizes::T56BitmapSizes,
     &t56_fdir::T56Fdir,
     &t56sb_containers::T56sbContainers,
 ];
