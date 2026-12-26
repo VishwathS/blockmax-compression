@@ -20,4 +20,5 @@ register! {
     mix1_t56_sbc,
     t56sb_containers,
     t56_bitmap,
+    mix5_t56_sbc,
 }
