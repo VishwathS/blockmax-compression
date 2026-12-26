@@ -112,3 +112,15 @@ Surprises / unfinished:
   say nothing about the real index.
 
 ## Decisions
+
+### Decision 20261225-07
+id: 20261225-07
+decision: DROP
+reason: timing failed (not reached): job TIMEOUT after 181 s because of the sleep planted by the dry run; no size, round trip or replay time measured
+claim: provisional
+
+### Decision 20261225-08
+id: 20261225-08
+decision: KEEP
+reason: gate PASS, job rc 0, round trip yes, timing ok, comment-only change; smoke data only (2,400 B, median 0.23 us A, 0.21 us C, x dense SIMDBP NA), so not a research result
+claim: provisional

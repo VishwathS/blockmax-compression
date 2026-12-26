@@ -309,6 +309,10 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    and program.md has no live queue. Proposed change: the next queue is those two, then a supervised session for the
    access simulator, and no new size-only refinement of the interpolative/patched stack until a read cost is measured.
    Default applied until you answer: exactly that.
+31. MORNING QUESTION (dry run 2026-12-25): the dry run cannot test the "x dense SIMDBP" and "fits within +10 %" columns, because
+   the smoke data has no stored SIMDBP time (`src/access/answers.rs:52`), so both print NA. Should a stored smoke time be added
+   to exercise that path? It would test the plumbing only. Default applied: leave the frozen file alone and check the
+   columns by eye on the first full-data row.
 
 ## Step back 2026-12-25 (budget nearly used up: coder run cap reached (20/20; 20261225-05 20261225-06 stay queued))
 
@@ -1185,3 +1189,29 @@ whichever (1) and (2) leave more uncertain.
   Learned: bare best unchanged (2.533 GB at 64/1); one-superblock access now costs 2.726 GB and both reads 2.864 GB; read cost is the biggest unknown. See MORNING_REPORT.md.
 - 2026-12-25 16:02 DRY RUN queue 20261225-07 `pairs`, -08 `simdbp`: comment-only edits that test the orchestrator, not research; their rows are not findings.
   Rejected for this queue: the step back's next tasks (Huffman on residuals, Simple8b positions), because the dry run prescribes two trivial tasks; they stay first for the next real night.
+- 2026-12-25 16:10 DRY RUN result 20261225-07 `pairs`, DROP, claim provisional: failed by timeout after 181 s (limit 180 s), timing failed (not reached).
+  Size at 64/1: not measured. Median and p99 us per query and x dense SIMDBP, configs A and C: not measured. Fit within +10 %: unknown.
+  Learned: a job that runs too long is stopped and recorded. Mechanism: run_night.sh told the coder to add `--sleep-secs 240`,
+  so this was a planned timeout. It says nothing about `pairs`. No reader is queued: `pairs` is a sanity format.
+  Eight questions: (1) neither size nor speed. (2) no comparison was made. (3) nothing measured; about 9.2 GB is an estimate.
+  (4) not applicable. (5) not tested, and there is no reader. (6) lossless by design, no full round trip in this task.
+  (7) plain reference format, no new idea. (8) the timeout is fully explained by the planted sleep.
+  Challenges 20261225-07:
+  1. downgraded: "no behaviour change by inspection of the one-line diff, bytes not measured"; there is no earlier `pairs` row either.
+  2. downgraded: 9.2 GB stays an unverified estimate, because the superblock entry count behind it was not written down. Not in the catalogue.
+  3. answered: recorded here as failed, nothing measured. The gate pass (297 tests) is not a round trip on all terms (facts-review-1.md).
+- 2026-12-25 16:10 DRY RUN result 20261225-08 `simdbp`, KEEP, claim provisional: gate PASS, job rc 0, round trip yes on all 4 terms of
+  the smoke data (smoke4: 141 postings), timing ok. The kept change is one comment line.
+  Size and time, smoke4, 64/1 (lab replay, kept terms only; not search latency): 2,400 B (0.0000024 GB); A median 0.23, p99 0.34 us per
+  query; C median 0.21, p99 0.36 us. x dense SIMDBP: NA for both, so whether it fits within ~+10 % was not evaluated.
+  Learned: size, round trip and replay run end to end and both rows are written. The ratio column was not exercised, because
+  the harness stores no SIMDBP time for smoke4 (`src/access/answers.rs:52`). The method catalogue and best tables are unchanged on purpose.
+  Eight questions: (1) neither was expected to change. (2) nothing: no smoke4 run from before the edit, no stored baseline time.
+  (3) the smoke numbers are measured; 37.488 GB and about 439 us are earlier full-data numbers, not tested here. (4) the times
+  are for A and C on 4 terms and do not carry over. (5) this format is the baseline itself; nothing new to test. (6) lossless.
+  (7) Parker's format. (8) nothing looks good or bad here; the data is too small to say anything.
+  Challenges 20261225-08:
+  1. downgraded: success criterion "same bytes, about 1.00 x" is recorded as not evaluated. The diff shows a comment only.
+  2. downgraded: the times prove only that the timing step runs. A's repeats span 0.21 to 0.26 us, and p99 of 5 queries is the slowest one.
+  3. answered: the full-data prediction is marked untested above.
+  4. answered: the smoke4 row is in neither the catalogue nor the best tables (this entry; dataset column in results.tsv).
