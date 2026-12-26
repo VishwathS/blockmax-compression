@@ -33,6 +33,7 @@ pub mod pef_vpack32_sbd;
 pub mod pef_vpack32_sbd_res;
 pub mod per_term_min;
 pub mod pfor128_skip;
+pub mod s16_pfor128_skip;
 pub mod sb_containers;
 pub mod sb_containers_nibbles;
 pub mod sb_containers_nibbles_implied;
@@ -73,6 +74,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &pef_vpack32_sbd_res::PefVpack32SbdRes,
     &per_term_min::PerTermMin,
     &pfor128_skip::Pfor128Skip,
+    &s16_pfor128_skip::S16Pfor128Skip,
     &sb_containers::SbContainers,
     &sb_containers_simd::SbContainersSimd,
     &sb_containers_packed::SbContainersPacked,

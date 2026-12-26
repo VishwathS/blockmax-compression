@@ -67,7 +67,7 @@ fn bits(b: &[u8], bit: usize, width: usize) -> u32 {
 /// Decodes the part that starts at `b[at]` into the first `len` items of `out` and returns
 /// where it ends.
 #[inline(always)]
-fn unpack_part(
+pub(crate) fn unpack_part(
     packer: BitPacker4x,
     b: &[u8],
     at: usize,
@@ -98,7 +98,7 @@ fn unpack_part(
 
 /// Turns the gaps minus 1 of a full block into documents. `from` as in [`unpack_block`].
 #[inline(always)]
-fn sum_gaps(from: u32, gaps: &mut [u32; BLOCK]) {
+pub(crate) fn sum_gaps(from: u32, gaps: &mut [u32; BLOCK]) {
     #[cfg(target_arch = "x86_64")]
     {
         // Four at a time, with SSE2, which every x86-64 CPU has.
@@ -125,7 +125,7 @@ fn sum_gaps(from: u32, gaps: &mut [u32; BLOCK]) {
 }
 
 #[inline(always)]
-fn sum_gaps_scalar(from: u32, gaps: &mut [u32]) {
+pub(crate) fn sum_gaps_scalar(from: u32, gaps: &mut [u32]) {
     let mut next = from;
     for d in gaps {
         *d += next;
@@ -158,7 +158,7 @@ pub(crate) fn unpack_block(
 }
 
 /// Appends one part and returns its byte for the skip entry.
-fn push_part(out: &mut Vec<u8>, packer: BitPacker4x, items: &[u32]) -> u8 {
+pub(crate) fn push_part(out: &mut Vec<u8>, packer: BitPacker4x, items: &[u32]) -> u8 {
     // How many items need exactly 0, 1, ..., 32 bits. This gives the size at every width
     // without packing anything.
     let mut needing = [0usize; 33];
@@ -313,7 +313,7 @@ pub(crate) mod tests {
     }
 
     /// Smallest size of a part and its size without exceptions, by trying every width.
-    fn part_sizes(items: &[u32]) -> (usize, usize) {
+    pub(crate) fn part_sizes(items: &[u32]) -> (usize, usize) {
         let widest = width(*items.iter().max().unwrap());
         let sizes = (0..=widest).map(|b| {
             let e = items.iter().filter(|&&x| width(x) > b).count();
