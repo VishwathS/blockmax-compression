@@ -32,4 +32,5 @@ register! {
     alt_packed_sparse_skip,
     t56_bitmap_sizes,
     alt_dense_sparse_search,
+    qmx_pfor128_skip,
 }
