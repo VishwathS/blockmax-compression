@@ -455,6 +455,7 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    QMX and plain Elias-Fano, and none has a frozen-bench row as its own layout (QMX is not in program.md either). Proposed change: the queue
    names them as their own family ("short-list codecs"), separate from the two bit-packed inverted indexes of tonight, each with a timed
    reader. Default applied until you answer: that counting, so at most two of them may run tonight (Simple16, then VarintG8IU).
+   Changed 2026-12-26 04:45: Simple16, then QMX (queued as 20261226-10 and -11, gaps only; reason in the session log).
 
 ## Step back 2026-12-26 (after 15 completed tasks)
 
@@ -1704,3 +1705,5 @@ whichever (1) and (2) leave more uncertain.
   2. downgraded: "our variant with the fewest-bytes split". The maxima pass does not use the changed headers, and no other split was tried (46b).
   3. answered: catalogued as a timing of an existing layout, with t56_bitmap_sizes and the best fitting layout named beside it.
   4. downgraded: ratios to other layouts are across builds and between readers of different tuning; no claim for the time at 32/1 or 128/1.
+- 2026-12-26 04:45 queue 20261226-10 `s16_pfor128_skip` (the `pfor128_skip` layout with its document gaps in Simple16; expected 3.33 GB at 64/1, A 1,050 us = 2.47 x dense SIMDBP), -11 `qmx_pfor128_skip` (the same with a QMX-style code, written from its published idea; expected 3.53 GB, A 800 us = 1.88 x). Only the gap codec changes, the values stay patched, so the document-level difference is the price of the gap codec. Neither is expected to fit or to be the smallest. Departure from the step back: QMX instead of VarintG8IU, because Parker named QMX by email and again on 2026-11-12, and VarintG8IU has a floor of 9 bits per gap, so this layout could not get below about 3.8 GB (ESTIMATED).
+  Rejected for this queue: a third task (question 48 allows two of these codecs tonight), smaller document counts and superblock numbers in the containers (first for the next night, container cap used), Simple16 for the values too (7-bit values cost 8 bits and 8-bit values 10.7, by arithmetic), separate high and low lists (value-splitting cap used), VarintG8IU, Simple8b and plain Elias-Fano (next night, same cap), BIC/PFOR work (frozen).
