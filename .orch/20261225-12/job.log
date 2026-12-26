@@ -1,0 +1,27 @@
+== step 1: size and round trip
+bs1_bench: format sb_containers_simd | 28638 terms, 8841823 docs | sb [64]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 3 s
+bs1_bench: 4097/28638 terms, 5 s
+bs1_bench: 6145/28638 terms, 6 s
+bs1_bench: 8193/28638 terms, 11 s
+bs1_bench: 10241/28638 terms, 16 s
+bs1_bench: 12289/28638 terms, 21 s
+bs1_bench: 14337/28638 terms, 25 s
+bs1_bench: 16385/28638 terms, 30 s
+bs1_bench: 18433/28638 terms, 34 s
+bs1_bench: 20481/28638 terms, 39 s
+bs1_bench: 22529/28638 terms, 44 s
+bs1_bench: 24577/28638 terms, 48 s
+bs1_bench: 26625/28638 terms, 53 s
+bs1_bench: 64/1 total 3455593380 B (18.4182 bits/posting), round trip yes
+bs1_bench: DONE in 56.5 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+6980 queries, 10760 terms, 10 s
+sb_containers_simd: encoded, 7 s
+sb_containers_simd 64/1 A: 13 s, load 3.07 -> 2.61, involuntary switches 28 -> 95, hash e7d61dc35338e467
+sb_containers_simd 64/1 C: 8 s, load 2.61 -> 2.48, involuntary switches 113 -> 151, hash a551c5cf3b523d46
+2026-12-25 23:50	20261225-12	exp/20261225-12	356d597	sb_containers_simd	64/1	A	bp_spladev3	6980	325.52	664.73	0.266	425.30	0.765	yes	87.25	237.65	lab replay, kept terms only	low_us=324.39;high_us=326.15;repeats=3;load=2.48;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-25 23:50	20261225-12	exp/20261225-12	356d597	sb_containers_simd	64/1	C	bp_spladev3	6980	180.51	374.30	0.189	260.30	0.693	yes	86.47	92.84	lab replay, kept terms only	low_us=180.34;high_us=180.67;repeats=3;load=2.48;hash=a551c5cf3b523d46;bench=bs1_access
+timing done in 38 s
