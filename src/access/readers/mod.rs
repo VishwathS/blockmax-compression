@@ -27,4 +27,5 @@ register! {
     sb_containers_nibbles,
     bp128_skip,
     sb_containers_nibbles_implied,
+    pfor128_skip,
 }
