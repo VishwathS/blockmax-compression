@@ -492,6 +492,31 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
 52. MORNING QUESTION (2026-12-26 05:40): may the mask tree get a second reader round? By the rule of question 47 it qualifies, because its bytes beat the
    smallest layout that fits by 256.8 MB. Question 50's default allowed one tree task and no tuning tonight. Proposed: put 51a first in program.md's queue.
    Default applied until you answer: 51a is the top candidate for the next queue, and the turn that writes that queue decides whether tonight's cap allows it.
+53. MORNING QUESTION (step back 2026-12-26): (after 19 tasks) should program.md's rule "at most 2 tasks per family per night" name what a family is?
+   Proposed: a family is a way of coding one part (positions, values, superblock level, choice between layouts), and a reader-only round counts
+   toward it. The mask tree is then position sharing (family 7), with one task used tonight. Default applied until you answer: that reading, so
+   one mask tree reader task and one per-term choice task may run tonight.
+
+## Step back 2026-12-26 (after 19 completed tasks)
+
+Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us. All claims provisional.
+Learned (26-10 to -13): a tree of bit masks for positions gives 2.829 GB (0.075 x) but 554 / 299 us (1.30 / 1.15 x). Changing only the gap
+code of patched blocks (Simple16 3.187 GB, QMX-style 3.443 GB, 1.38 to 2.75 x) does not help. Choosing per term between containers and
+patched blocks saves 0.10 % (3.082 GB, 1.00 / 0.83 x).
+Drift: little. Two of four were codec swaps in one frame. Still no frozen row or no fair test: LACONIC (needs data), Simple8b, VarintG8IU,
+plain Elias-Fano, separate high/low lists (model only), per-level codec choice, Parker's residual taken off the superblock sum.
+Fits (at most 1.10 x): smallest is `min_nibbles_pfor`, 3.082 GB; the reference stays `sb_containers_nibbles_implied`, 3.085 GB (397 / 211 us).
+Smaller and timed: `mask_tree_nibbles` 2.829 GB and `bic_pfor32_sbp_res_dir` 2.864 GB (about 5.6 x at A, earlier build). The tree is kept out
+mainly by one-superblock reads (440 us at A, 185 at C; about +131 / +62 us over the containers), plus about +25 us on the maxima pass.
+Biggest unknown: can the 2.829 GB positions be read within target (about -19 % on those reads at A)? Not yet worked on; it is next.
+Parker would ask: is the tree a known structure (yes, hierarchical bitmaps, papers cited from memory)? Why is it slow (not profiled; a likely
+cause is the one-superblock-at-a-time running sum)? Bytes against list length, his meeting graph (not made, needs per-term sizes)? Did you try
+his residual subtraction (no)? Does per-list choice help (not for this pair, whole term; other pairs and per level are open)?
+program.md: yes, question 53. No claim downgraded: the four results were challenged and are already provisional. The "Fits" list and "Next
+tasks" of the step back after 15 are superseded.
+Next tasks: (1) the mask tree's bytes with a vectorised running sum, as a new format name, timed: it is 256.8 MB under the best that fits, and
+reader work alone moved earlier layouts a lot. (2) smaller of mask tree and containers per term: their totals are nearly tied at 128/1, so
+the winner may differ by term (at 64/1 and 32/1 the tree is well ahead overall); expected gain unknown, time likely between the two parents (assumed). Stored running totals wait for (1)'s result.
 
 ## Step back 2026-12-26 (after 15 completed tasks)
 
