@@ -18,6 +18,7 @@ pub mod bic_pfor32_sbd_res;
 pub mod bic_pfor32_sbd_res_dir;
 pub mod bic_pfor32_sbp_res_dir;
 pub mod bic_vpack32_sbd;
+pub mod bp128_skip;
 pub mod clip128_bic_pfor32_sbd;
 pub mod clip64_bic_pfor32_sbd;
 pub mod mix1_t56_sbc;
@@ -51,6 +52,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &bic_pfor32_sbd_res_dir::BicPfor32SbdResDir,
     &bic_pfor32_sbp_res_dir::BicPfor32SbpResDir,
     &bic_vpack32_sbd::BicVpack32Sbd,
+    &bp128_skip::Bp128Skip,
     &clip128_bic_pfor32_sbd::Clip128BicPfor32Sbd,
     &clip64_bic_pfor32_sbd::Clip64BicPfor32Sbd,
     &mix1_t56_sbc::Mix1T56Sbc,
