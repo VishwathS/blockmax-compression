@@ -427,6 +427,33 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    that is our superblock level, and its replay reads are not how an inverted index is searched. Proposed: quote its document level alone
    (2.618 GB, 13.95 bits per posting) as "patched blocks with skip entries, no block maxima", and stop timing inverted indexes with the
    replay. Default applied until you answer: both, and Parker's 1.5-2 GB stays quoted as unverified.
+45. MORNING QUESTION (step back 2026-12-26): (second one of this date, after 12 tasks) program.md's queue has little left that the
+   2-tasks-per-family cap allows tonight, and its size-and-time target has no next step for the smallest layout. Proposed new queue:
+   (a) smaller document counts and superblock numbers in `sb_containers_nibbles_implied`, timed; (b) Parker's residual subtraction
+   from the superblock sum, which needs a new replay path and so a supervised session; (c) one end-to-end check of that layout,
+   also supervised. Default applied until you answer: (a) waits for the next night; tonight runs the two tasks in the step back below.
+
+## Step back 2026-12-26 (after 12 completed tasks)
+
+Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us. All claims provisional.
+Learned (26-04 to -06): leaving out the value of one-document superblocks gives `sb_containers_nibbles_implied`, 3.085 GB (0.082 x),
+397 / 211 us (0.93 / 0.81 x), the smallest timed layout that fits. Residual containers with a tuned reader also fit (3.123 GB, 0.083 x,
+436 / 237 us, 1.02 / 0.91 x), so their earlier miss was mostly the reader. A patched inverted index with our superblock level misses
+(3.249 GB, 0.087 x, 787 / 330 us, 1.85 / 1.27 x).
+Drift: yes, most recent tasks changed one container layout. No frozen row yet: LACONIC (needs data), Simple16/8b, VarintG8IU, plain
+Elias-Fano, per-level codec choice. Separate high/low lists have only a model (3.851 GB). Alternating stretches have sizes but no time.
+Fits (at most 1.10 x): nibbles_implied 3.085 (smallest), res_simd 3.123, nibbles 3.201, `sb_containers_simd` 3.456, `t56sb_containers`
+3.652 (borderline at A), mix5 3.826, `t56_bitmap` 4.529, `t56_fdir` 6.939. Smaller but outside: `bic_pfor32_sbp_res_dir` 2.864 (about
+5.6 x at A, earlier build), where both reads decode compressed codes. The bare 2.533 GB layout has no timed reader.
+Biggest unknown: how far below 3.085 GB a fitting layout can go. About 631 MB of it is raw counts, superblock numbers and chunk entries,
+and 348 MB more is one-byte maxima. No tuned layout has compressed the first group yet, so we are not working on it tonight (family cap).
+Parker would ask: did you subtract residual x query weight from the superblock sum (no, not tried)? Is your high/low split the one in
+my email (partly: the maximum only bounds the width; the version that predicts the high half, `sb_high_nibble`, is untimed)? Can the
+alternating layout be read fast enough (unknown)? How does this compare with my ~500 us end to end (it cannot yet, replay only)?
+program.md: yes, question 45. No claim downgraded: the three new results were already provisional.
+Next tasks: (1) a timed reader for the unchanged `alt_dense_packed_sparse` bytes: Parker's pointer has no time yet, though at 3.299 GB
+it cannot become the smallest; (2) the Elias-Fano T56 directory, timed: the unfinished half of queue item 3. Its modelled saving is only
+about 5 MB (under the 2 % rule), so it is low priority; question 36 skipped it, and the new reason is that other families are capped.
 
 ## Step back 2026-12-26 (after 9 completed tasks)
 
