@@ -379,6 +379,32 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    builds). Proposed changes to program.md: (a) its reference time for `sb_containers` (695 / 468 us) gets the label "untuned scalar reader",
    with 326 / 181 us (20261225-12) beside it; (b) a layout is not rejected or ranked on time until its reader has had a similar tuning
    effort. Default applied: both, in this notebook only.
+39. MORNING QUESTION (step back 2026-12-26): program.md's queue has nothing left that is both allowed tonight and worth running
+   (containers and mix have used their 2 tasks; the Elias-Fano T56 row would save about 5 MB, modelled). Proposed change: add to
+   the queue (a) a tuned reader for `sb_containers_packed`, (b) residual values and (c) 4-bit value splitting, both with timed
+   readers, and put the three `pef` mixes on hold. Default applied until you answer: (b) then (c) tonight, counted as the
+   residual and value-splitting families although they sit inside the containers; (a) waits for the next night (2-task cap).
+
+## Step back 2026-12-26 (after 6 completed tasks)
+
+Times are lab replay, kept terms only, 64/1, A / C. SIMDBP is our dense-row baseline: 37.488 GB, 425 / 260 us. All claims provisional.
+Learned (12, 13, 14): a tuned reader on unchanged bytes makes `sb_containers_simd` fit: 3.456 GB (0.092 x SIMDBP) at 326 / 181 us
+(0.77 / 0.69 x). So its earlier miss was the reader. Packed values give 3.191 GB at 748 / 491 us (1.76 / 1.89 x) with scalar readers.
+The 5 % mix (3.826 GB, 433 / 253 us) is larger and slower than `sb_containers_simd`, so mixing toward `t56_fdir` over containers has lost its point.
+Drift: somewhat. 12 and 13 are both containers, and most of tonight was containers or T56. Without any frozen row: LACONIC (needs data),
+Simple16/8b, VarintG8IU, plain Elias-Fano, separate high/low lists, per-level codec choice. Residuals and value splitting have sizes but no timed reader.
+Fits (at most 1.10 x): `t56_fdir` 6.939, `t56_bitmap` 4.529, mix5 3.826, `t56sb_containers` 3.652 (borderline at A), `sb_containers_simd` 3.456 GB (smallest).
+Kept out: packed 3.191 GB (scalar maxima 316 us, kept on purpose, and documents 429 us), pef 3.152 GB (915 us, untuned), `bic_pfor32_sbp_res_dir`
+2.864 GB (about 5.6 x; decode in both reads). With the 87 us tuned maxima, packed needs document reads of about 380 us (estimated) to fit.
+Biggest unknown: how far below 3.456 GB can a layout go and still fit, and do replay times hold in end-to-end search? Tonight's default works only
+partly on the first; nothing works on the second (needs a supervised session). The bare 2.533 GB row is untimed, so it says nothing about what fits.
+Parker would ask: is the speedup only your own reader getting better (yes, so other layouts' times are not a ranking)? Is it end to end (no)?
+What does my residual idea cost in time (not measured)? Can you split into 4-bit halves and use 4-bit SIMD (not tried)? How does this compare
+with my 5.5 to 6 GB at about 500 us (unknown: his layout and timing setup differ, question 9)?
+program.md: yes, question 39. No claim downgraded (all recent ones are already provisional); "containers miss the time target" is superseded.
+Next tasks: (1) container values as residuals below the superblock maximum, packed, against `sb_containers_packed` with the same scalar style, to
+price Parker's idea in bytes and time; (2) high/low 4-bit value split in containers, high half predicted from the superblock maximum, timed.
+Both are untimed families, and each changes only the values, so the comparison is clean.
 
 ## Step back 2026-12-25 (after 3 completed tasks)
 
