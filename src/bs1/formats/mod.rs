@@ -11,8 +11,8 @@ use super::Bs1Format;
 
 pub mod alt_dense_packed_sparse;
 pub mod alt_dense_sparse;
-pub mod alt_packed_sparse_skip;
 pub mod alt_dense_sparse_search;
+pub mod alt_packed_sparse_skip;
 pub mod bic_huff_sbd;
 pub mod bic_pfor32_sbd;
 pub mod bic_pfor32_sbd_dir;
