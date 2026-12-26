@@ -1,0 +1,15 @@
+== step 1: size and round trip
+bs1_bench: format simdbp | 4 terms, 520 docs | sb [64]
+bs1_bench: 1/4 terms, 0 s
+bs1_bench: 64/1 total 2400 B (136.1702 bits/posting), round trip yes
+bs1_bench: DONE in 0.0 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+5 queries, 4 terms, 0 s
+simdbp: encoded, 0 s
+simdbp 64/1 A: 0 s, load 1.50 -> 1.50, involuntary switches 0 -> 0, hash e9de72cc86ef56a7
+simdbp 64/1 C: 0 s, load 1.50 -> 1.50, involuntary switches 0 -> 0, hash e9de72cc86ef56a7
+date	task_id	branch	commit	method	geometry	config	dataset	queries	median_us	p99_us	ns_per_number	simdbp_median_us	vs_simdbp	fits_within_10pct	maxima_median_us	superblock_median_us	label	notes
+2026-12-25 16:08	20261225-08	dryrun/20261225-08	a31994a	simdbp	64/1	A	smoke4	5	0.23	0.34	0.398	NA	NA	NA	0.06	0.16	lab replay, kept terms only	low_us=0.21;high_us=0.26;repeats=3;load=1.50;hash=e9de72cc86ef56a7;bench=bs1_access
+2026-12-25 16:08	20261225-08	dryrun/20261225-08	a31994a	simdbp	64/1	C	smoke4	5	0.21	0.36	0.373	NA	NA	NA	0.06	0.15	lab replay, kept terms only	low_us=0.20;high_us=0.22;repeats=3;load=1.50;hash=e9de72cc86ef56a7;bench=bs1_access
+timing done in 0 s
