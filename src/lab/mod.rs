@@ -26,6 +26,7 @@ pub mod packed_pairs;
 pub mod pef;
 pub mod pfor;
 pub mod posting;
+pub mod query_traffic;
 pub mod replay;
 pub mod simple;
 pub mod window;

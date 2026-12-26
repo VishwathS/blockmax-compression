@@ -33,13 +33,44 @@ small differences from the BS1 tables (for example a 12-byte instead of 4-byte P
 
 ## Phase now: offline formats (unattended loop)
 
-**Queue (Vishwath, 2026-12-25; approves NOTEBOOK question 30), in this order:**
-1. The two tasks still queued in `HANDOFF.md`: 20261225-05 (`bic_huff_sbd_res`), then 20261225-06 (`simple8b_pfor32_sbd`).
-2. A supervised session with Vishwath for the access simulator (design: `simulator_plan.md`). Not overnight work.
+**Queue (Vishwath, 2026-12-25; replaces the queue of NOTEBOOK question 30).** Every result reports size AND replay
+time (`results.tsv`, `timing.tsv`; 64/1, configs A and C). Target: within about +10 % of dense SIMDBP's replay time, at the
+smallest size. This replaces the "size and correctness only" lines further down. One format per task, at most 2 tasks per
+family per night; what does not fit moves to the next night.
 
-No new size-only refinement of the interpolative/patched (BIC/PFOR) layouts until a read cost is measured.
+Starting points (64/1; replay medians of 2026-12-25, lab replay, kept terms only):
 
-The queue of 2026-12-24 is used up: items 1 to 5 were tested, item 6 (format by list length) is on hold (question 23).
+| layout | size | A | C |
+|---|---:|---:|---:|
+| dense SIMDBP | 37.488 GB | 425 us | 260 us |
+| `t56_fdir` | 6.939 GB | 307 us | 175 us |
+| `sb_containers` | 3.456 GB | 695 us | 468 us |
+| `pef` | 3.152 GB | 915 us | 559 us |
+
+1. **Mix by query traffic** (family: mix). The busiest terms in `t56_fdir`, all others in a smaller layout. Six tasks, in this
+   order, so three nights: the top 1 %, 5 %, 20 % with `sb_containers`, then the top 1 %, 5 %, 20 % with `pef`.
+   - Traffic comes from the held-in query ids only. `codecs::lab::query_traffic::rank(postings)` gives a term's place
+     (`TOP_1`, `TOP_5`, `TOP_20` are the cut-offs), because a format is not told which term it encodes.
+   - The choice must be stored in the term's own bytes and counted, since a decoder has only those bytes.
+   - The synthetic test lists are never busy terms, so the task needs its own unit tests of the `t56_fdir` side.
+   - The replay uses all dev queries, held-in ones included, so say in the report that the time is slightly favourable.
+2. **T56-style superblock level with an `sb_containers` document level** (family: mixed levels; one task). `sb_containers`
+   finds its containers through numbers, counts and offsets in its superblock level. They are still needed, so say
+   where they go and count them.
+3. **T56 with directory entries only for non-empty groups, timed** (family: T56 groups; two tasks).
+   - Bitmap + rank: this is the existing `t56_bitmap` (4.529 GB), which has no readers. The task adds only its reader file
+     and registration line, with `bs1_bench --format t56_bitmap` as the job. That is new work, not a redundant format.
+   - Elias-Fano: a new format with the same group bytes.
+4. **Faster and smaller `sb_containers`** (family: containers; two tasks).
+   - A SIMD-tuned reader. The present reader is frozen, so register a new format name (for example `sb_containers_simd`)
+     that stores the same bytes and has its own reader. Its bytes are identical on purpose: judge it on replay time, and
+     do not drop it as redundant.
+   - `sb_containers` with packed values instead of one byte per value.
+
+Suggested first night: 1 (top 1 % and top 5 % with `sb_containers`), 2, 3 (both), 4 (both).
+
+**Frozen:** no new size-only refinement of the interpolative/patched (BIC/PFOR) layouts. 20261225-05 (`bic_huff_sbd_res`)
+and 20261225-06 (`simple8b_pfor32_sbd`) were never run and are parked: their texts are in `handoffs/20261225-05.md`.
 
 Later, after breadth: cheaper directory, superblock-level compression, faster position code.
 

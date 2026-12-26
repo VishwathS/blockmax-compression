@@ -309,6 +309,13 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    and program.md has no live queue. Proposed change: the next queue is those two, then a supervised session for the
    access simulator, and no new size-only refinement of the interpolative/patched stack until a read cost is measured.
    Default applied until you answer: exactly that.
+31. DECIDED by Vishwath 2026-12-25 (not a question; replaces question 30 and every older "Next tasks"): the live queue is in
+   program.md, section "Phase now", under "Queue". Grep it for "Queue (Vishwath" and Read that part (about 50 lines) before
+   writing tasks. In short: (1) mix by query traffic, busiest 1/5/20 % of terms in t56_fdir and the rest in sb_containers, then
+   the same with pef; (2) T56-style superblock level with an sb_containers document level; (3) T56 with directory entries only
+   for non-empty groups, timed (readers for the existing t56_bitmap, and an Elias-Fano variant); (4) a SIMD-tuned
+   sb_containers reader under a new format name (same bytes on purpose, not redundant), and sb_containers with packed values.
+   At most 2 tasks per family per night. BIC/PFOR size-only work stays frozen; 20261225-05 and -06 are parked, do not queue them.
 
 ## Step back 2026-12-25 (budget nearly used up: coder run cap reached (20/20; 20261225-05 20261225-06 stay queued))
 
@@ -326,7 +333,7 @@ unknown to us, question 9)? Is a fast position codec close to interpolative codi
 What do residuals give under Huffman (queued, not run)?
 program.md: yes, see question 30. No further downgrades: the new result already carries its reviewer's limits, and the
 "superblock collapse, dropped" row (128/8, before the loop, never challenged) is to be read as provisional.
-Next tasks: keep the two queued ones, 20261225-05 (Huffman on residuals) then 20261225-06 (Simple8b positions), since
+(Replaced on 2026-12-25 by the queue in question 31.) Next tasks: keep the two queued ones, 20261225-05 (Huffman on residuals) then 20261225-06 (Simple8b positions), since
 they are written with predictions and take about 8 minutes each; then the supervised access simulator (read cost).
 
 ## Step back 2026-12-25 (after 9 completed tasks)
