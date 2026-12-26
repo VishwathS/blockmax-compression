@@ -9,108 +9,155 @@ orchestrator copies this whole file to `handoffs/<id>.md` for every task of the 
 
 ## Queue
 
-### Task 20261225-04
-id: 20261225-04
-expected_minutes: 8
-hard_limit_minutes: 24
+### Task 20261225-09
+id: 20261225-09
+expected_minutes: 10
+hard_limit_minutes: 30
 geometry: 32/1,64/1,128/1
 
-Format name to register: `bic_pfor32_sbp_res_dir` (file `src/bs1/formats/bic_pfor32_sbp_res_dir.rs`; "sbp" = superblock
-positions stored). Benchmark: `bs1_bench --format bic_pfor32_sbp_res_dir --sb 32,64,128`.
+Format name to register: `mix1_t56_sbc` (program.md queue item 1, first of its six mixes).
 
-1. Question. What does it cost to let a reader get all superblock maxima of a term without touching the document level,
-   when the rest of the index is our smallest layout with a directory? Serves the goal: search reads all superblock
-   maxima first, and the smallest measured layout that allows both kinds of read (`sb_containers`) is far from the best.
+1. Question: if only the busiest 1 % of terms (287) use the fast layout `t56_fdir` and all others use the small layout
+   `sb_containers`, how much replay time do we win back, and for how many bytes?
+2. Hypothesis and mechanism: queries repeat a few terms. These 287 terms are about 30 % of the term occurrences in
+   held-out queries and 34 % in held-in ones (checkpoints/L2.md, before low-weight query terms are dropped), so a tiny
+   part of the index carries about a third of the reads. The fast layout's cost is mostly its fixed directory, about
+   110 KB per term, and we pay it for 287 terms instead of 28,638.
+3. Prediction at 64/1. Size: 3.52 GB (range 3.49 to 3.56), which is sb_containers (3,455,593,380 B) plus about 32 MB of
+   directory (287 x 110 KB) plus about 30 MB of extra group data (rough: it assumes 115 M postings in these terms), plus
+   at most 28,638 tag bytes. Time: A median 555 us (520 to 600), 1.31 x dense SIMDBP; C median 365 us (335 to 400), 1.40 x.
+   Arithmetic for A: 695 - 0.35 x (695 - 307) = 559. So we expect to MISS the 1.10 x target; the point of the task is
+   the slope (us won per MB paid), which says whether the 5 % and 20 % mixes can reach it.
+4. What changes: only which layout a term uses. The bytes of each side are exactly those of the existing formats.
+   - Encoder: `codecs::lab::query_traffic::rank(postings).is_some_and(|r| r < TOP_1)` chooses `T56Fdir.encode`, otherwise
+     `SbContainers.encode`. Only the encoder may call `rank`.
+   - Tag: ONE byte appended at the END of `superblocks` (0 = containers, 1 = t56_fdir), counted. At the end, not the
+     front, because the t56 reader needs its 16-bit words at even addresses and every stored offset counts from the front.
+     An empty term stores 0 bytes at both levels and means containers.
+   - Fixed: both inner layouts, thresholds, all frozen files, the traffic table.
+   How each read finds its bytes: the reader looks at the tag (last byte of the superblock level; in `Stored` that is just
+   before the `PAD` zero bytes), then calls the existing reader of that side.
+   - All maxima: t56 side walks its directory records and unpacks each group; container side walks its chunk entries.
+     Both use the superblock level only.
+   - One superblock: t56 side goes straight to record group/32 and decodes one group; container side finds the chunk by
+     binary search, sums its counts, then reads one container and its values.
+   Reader advice: reuse the two existing `Reader` types through their `Layout` and `Timed` traits; do not copy or edit
+   them. Keep both inner states, reset both in `reset`, and choose the side from the term's bytes, never from `rank`.
+   Tests the coder must add: the frozen tests' synthetic lists are never busy terms, so they only exercise the container
+   side. Split the encoder into an inner function that takes the choice as an argument, and test the t56 side with it:
+   round trip of both levels, and both readers (counting and timed, equal tallies, equal scores) at sb 32, 64 and 128,
+   including an empty list, one posting in the last document, and a fully dense list. Also one replay that mixes a
+   t56 term and a container term in the same query, run twice from used states.
+5. Measurement and baseline: total bytes and round trip at 32/1, 64/1, 128/1 from `bs1_bench --format mix1_t56_sbc --sb 32,64,128`;
+   replay medians at 64/1, A and C, from the timing step. Compare with dense SIMDBP (37.488 GB, 425 / 260 us), `t56_fdir`
+   (6.939 GB, 307 / 175 us) and `sb_containers` (3.456 GB, 695 / 468 us). Say in the report that the replay uses all dev
+   queries, including the held-in half that chose the busy terms, so the time is slightly favourable.
+6. Success: at least 25 % of the time gap between the two parents closed (A at most 598 us) for at most 5 % of their size
+   gap (at most 3.63 GB). Failure: A above 640 us, which would mean the busy terms are not where the replay time goes.
+   Stop: a round trip error, or a size outside 3.46 to 3.70 GB (check that the tag choice works and the table matches: a
+   size equal to sb_containers plus about 28 KB means no term was recognised as busy). Do not tune anything.
+7. Run time: 10 minutes expected, hard limit 30.
 
-2. Hypothesis and mechanism. Today the superblock level stores only the maxima; which superblocks they belong to is
-   derived by decoding every document position. Storing the list of occupied superblock numbers as well removes that
-   dependency. Interpolative coding should store this list more cheaply than the lab's partitioned Elias-Fano did,
-   because occupied superblocks also come in runs, and a run costs almost nothing.
+### Task 20261225-10
+id: 20261225-10
+expected_minutes: 10
+hard_limit_minutes: 30
+geometry: 32/1,64/1,128/1
 
-3. Prediction, written before the run. There are about 462 / 348 / 255 million occupied superblocks at 32 / 64 / 128
-   (estimated from bits per maximum). Lab Elias-Fano spent 241.9 / 163.9 / 107.3 MB on their numbers (measured,
-   20261215-10). Interpolative coding was 17 % smaller on document positions, so about 202 / 138 / 92 MB here (range:
-   from 30 % below the Elias-Fano numbers up to equal).
-   blocks= exactly 2,313,889,579 / 2,385,327,571 / 2,440,957,992 (same bytes as `bic_pfor32_sbd_res_dir`).
-   superblocks= 449,956,328 / 341,157,097 / 251,568,855 (same row) plus 4 bytes per non-empty term (at most 114,552)
-   plus the new positions: about 652 / 479 / 344 MB.
-   Total about 2,966 / 2,865 / 2,785 MB (at 64/1 between 2,841 and 2,891).
+Format name to register: `t56sb_containers` (program.md queue item 2).
 
-4. What changes, what stays fixed. Baseline: `bic_pfor32_sbd_res_dir` (20261224-03). Only the superblock level changes.
-   For a non-empty term it becomes: a u32 with the byte length of the old superblock bytes; the old superblock bytes,
-   unchanged (maxima, sampled offsets, count); then `bic_vpack32_sbd::write_positions` applied to the list of
-   occupied superblock numbers (the first fields of `superblock_maxima`). An empty term stores what the baseline stores.
-   `enc.blocks` stays byte-identical, including its rank field. `decode_superblocks` must use `enc.superblocks` only and
-   never read `enc.blocks`. `decode_blocks` may rebuild the old superblock bytes and call the baseline.
-   Unit tests: `enc.blocks` equals the baseline's; the old superblock bytes are found unchanged inside the new ones;
-   `decode_superblocks` gives the right answer when `enc.blocks` is replaced by an empty vector; the existing
-   `read_superblock` works on the recovered old bytes; empty term, one posting, more than 128 and more than 256 occupied
-   superblocks, dense and sparse lists. Existing helpers may be made `pub(super)`; do not change their behaviour.
+1. Question: if the superblock maxima use the fast T56 layout and the documents stay in containers, does the layout come
+   near the time of dense SIMDBP while staying under 4 GB?
+2. Hypothesis and mechanism: about 60 % of the time gap between `sb_containers` and `t56_fdir` is reading all superblock
+   maxima (323 us against 87 us at 64/1 A, checkpoints/SIM2.md). Containers scatter each maximum to its place one by one;
+   T56 finds each group of 256 directly and unpacks dense groups with SIMD. The document reads keep their cost.
+3. Prediction at 64/1. Size: 3,652.6 MB (3.64 to 3.67 GB), +197 MB or +5.7 % over sb_containers, as this sum:
+   superblock level 766.0 MB (exactly the `t56_fdir` superblock bytes, measured); documents and values 2,476.7 MB (the
+   sb_containers document level); counts 347.9 MB (moved, same bytes); chunk locators 61.9 MB (540 x 4 B x 28,638 terms).
+   Time: A median 480 us (445 to 540), 1.13 x dense SIMDBP; C median 250 us (230 to 290), 0.96 x.
+   Arithmetic for A: 87 us for the maxima + 372 us for the documents + about 20 us because a document read now gets the
+   list of occupied superblocks from a T56 group instead of from a stored bitmap.
+4. What changes against `sb_containers`: the superblock level, and where the locators and counts live. Container rule
+   (k position bytes if k < sb/8, otherwise a bitmap of sb/8 bytes) and one byte per value stay fixed.
+   - `superblocks` = exactly `T56Fdir.encode(docs, sb, postings).superblocks`. One T56 group covers 256 superblocks, which
+     is exactly one container chunk. A superblock is occupied if its maximum is nonzero, so numbers are not stored again.
+   - `blocks` = a locator table, then one body per non-empty chunk. Table: one u32 per chunk of 256 superblocks, for ALL
+     ceil(superblocks / 256) chunks, holding the byte offset of the chunk's body in `blocks` (0 for an empty chunk; a real
+     offset is never 0, because the table comes first). Body: n count bytes (documents - 1, one per occupied superblock,
+     in order), then the n containers, then all the chunk's values in document order.
+   - An empty term stores 0 bytes in `blocks`; its superblock level is whatever `t56_fdir` stores.
+   This is the answer to program.md's "say where they go and count them": numbers come from the maxima, offsets go to the
+   locator table, counts go to the front of each chunk body. All are counted.
+   How each read finds its bytes:
+   - All maxima: exactly the `t56_fdir` maxima read, superblock level only.
+   - Superblock j: chunk c = j / 256. Locator c gives the body (0 = nothing there). On entering a new chunk, decode T56 group
+     c of the superblock level to get the 256-bit set of occupied superblocks; sum the n counts once to get the start of
+     every container and value run; keep these in the state. Then j's rank in the set gives its container and values. No
+     other posting is decoded, and there is no binary search.
+   Reader advice: the timed state can follow `ChunkState` in the `sb_containers` reader. For a packed group, unpack to
+   256 values and turn "nonzero" into bits; for a pair group, set one bit per pair. Count what is decoded the same way in
+   both twins (a packed group = 256 impacts, a pair group = its positions and impacts, plus k positions and k impacts per
+   container read). Check the locator before decoding the group, so an empty chunk costs one load.
+   Existing helpers may be made `pub(crate)`; do not change what they do.
+   Tests to add: chunks with 1, 31, 32 and 256 occupied superblocks; a pair group and a packed group at the superblock level;
+   an empty chunk between two full ones; a last chunk that is not full; k = sb/8 - 1 and k = sb/8; the byte count of
+   `blocks` against the formula above.
+5. Measurement and baseline: total bytes and round trip at three geometries from
+   `bs1_bench --format t56sb_containers --sb 32,64,128`; replay medians at 64/1, A and C. Compare with dense SIMDBP
+   (37.488 GB, 425 / 260 us), `sb_containers` (3.456 GB, 695 / 468 us), `t56_fdir` (6.939 GB, 307 / 175 us) and `pef`
+   (3.152 GB, 915 / 559 us).
+6. Success: `vs_simdbp` at most 1.10 at both A and C, under 3.7 GB; that would be the first layout under 4 GB inside the
+   target. Partial: A between 1.10 and 1.25 x (then the document read is what to speed up next). Failure: A above 1.25 x,
+   meaning the occupancy step or the longer path to a container costs more than expected. Stop: a round trip error, or
+   a superblock level at 64/1 that differs from 766,039,074 B. Do not compress the locators or counts in this task.
+7. Run time: 10 minutes expected, hard limit 30.
 
-5. Measurement and baseline. Exact bytes and round trip of all terms. Lead with the superblocks= difference from
-   `bic_pfor32_sbd_res_dir` in MB and in bits per occupied superblock. Then the total against `sb_containers` (3,801.0 /
-   3,455.6 / 3,199.7 MB, the smallest measured row whose layout allows both reads), dense `simdbp`, and `pef`.
+### Task 20261225-11
+id: 20261225-11
+expected_minutes: 8
+hard_limit_minutes: 24
+geometry: 64/1
 
-6. Success: round trip on all terms, blocks= exact, and a total below `sb_containers` at every S. Failure of the
-   hypothesis: the new positions cost more than lab Elias-Fano's. Suspicious: less than half of the Elias-Fano numbers;
-   check for missing bytes first. Limits to state in the report: there is no directory over the new superblock
-   positions, so they are read from the term's start; read cost is not measured. Stop: do not remove the rank field
-   (4 bytes per 128 postings, 46,963,056 B by arithmetic) and do not tune the directory in this task.
+Format name: `t56_bitmap`. It EXISTS and is registered as a format; this task adds only its readers. That is on purpose
+(program.md queue item 3, first half): the layout has a size row but was never timed. Do not change its bytes, and do not
+register a second name.
 
-7. Run time. The baseline took 234 s in the benchmark; planned 8 minutes, hard limit 24.
+1. Question: does a directory with entries only for non-empty groups (4.529 GB) read as fast as the fixed directory with an
+   entry for every group (`t56_fdir`, 6.939 GB)?
+2. Hypothesis and mechanism: the group bytes are the same; only the way to find a group differs. Here a reader tests one bit,
+   and only if the group exists counts set bits to get its rank. Most document groups are empty (about 82 %), and for
+   those one bit test in a 4.3 KB bitmap is enough, against a kind byte in a 108 KB directory. That should pay
+   for most of the extra work on the groups that exist.
+3. Prediction at 64/1. Size: 4,528,985,455 B, unchanged to the byte. Time: A median 330 us (300 to 390), 0.78 x dense SIMDBP;
+   C median 190 us (170 to 225), 0.73 x. That is up to about 25 % slower than `t56_fdir`, well inside the 1.10 x target.
+4. What changes: one new file `src/access/readers/t56_bitmap.rs` and one line in `src/access/readers/mod.rs`. Fixed: the
+   format file's bytes, thresholds and tests. If a helper is private, it may be made `pub(crate)`, nothing more.
+   Layout of one level: 16-byte header (slots, number of occupied groups, payload bytes, 0), bitmap as u64 words, one u32
+   rank per 8 words, one u32 base per 32 occupied groups, one u16 offset per occupied group, one kind byte per occupied
+   group, payload, 32 zero bytes. A row without postings has only the header and the tail: check the count first.
+   How each read finds its bytes:
+   - All maxima: walk the superblock level's bitmap words; set bits come in rank order, so a running counter replaces the
+     rank lookup. For each group: base[rank / 32] + offset[rank], in 2-byte units from the payload start, then decode it.
+   - Superblock j: document group g = j x sb / 256. If g is the group already decoded, reuse it. Otherwise test bit g; if it is
+     0, the group is empty. If it is 1, rank = stored rank of its 8-word span + set bits of the words before it in the span +
+     set bits below g in its word; then base, offset, kind, and decode that one group. No other group is touched.
+   Two traps:
+   - The payload can start at an ODD byte (the kind bytes before it can be odd in number), so `as_words` from
+     `src/access/timed.rs` would fail its assertion. Copy the packed bytes into an aligned [u16; 128] first, as
+     `decode_group` does, and mention the copy in the report: its cost is part of this layout as stored.
+   - The section starts depend on the header. Work them out once per term and query and keep them in the state, cleared by
+     `reset`, for the document level; the maxima read works out its own.
+   Follow `src/access/readers/t56_fdir.rs` for the rest, including how numbers are tallied, so that the two are comparable.
+   Tests to add: a row with an odd and one with an even number of occupied groups that both contain packed groups; groups
+   63, 64, 511, 512 and 513 occupied (word and rank-span edges); more than 32 occupied groups (second base).
+5. Measurement and baseline: job `bs1_bench --format t56_bitmap --sb 64` (this repeats the size row of 20261216-02 as a check
+   that nothing moved), then replay medians at A and C. Compare with `t56_fdir` (6.939 GB, 307 / 175 us) first, since only
+   the directory differs, then dense SIMDBP (37.488 GB, 425 / 260 us) and `sb_containers` (3.456 GB, 695 / 468 us).
+6. Success: `vs_simdbp` at most 1.10 at both A and C; it would then be the smallest timed layout inside the target so
+   far, 35 % smaller than `t56_fdir`. Failure: above 1.10 at either, meaning rank lookups are dear and the Elias-Fano
+   variant (next queue) is unlikely to do better. Stop: any change in total bytes, or a failing reader test.
+7. Run time: 8 minutes expected (size step about 2, timing 1 to 3, building the rest), hard limit 24.
 
 ## Reports
 
-### Report 20261225-04
-id: 20261225-04
-branch: exp/20261225-04
-commit: d412d5d
-format: bic_pfor32_sbp_res_dir
-
-**What it stores.** The document level is the same as in `bic_pfor32_sbd_res_dir`. For a non-empty term, the
-superblock level holds a u32 length, then the baseline's superblock bytes unchanged, then the list of occupied
-superblock numbers in binary interpolative coding. Superblock maxima can now be read without the document level.
-
-**Tests.** Unit-test gate PASS, including the 3 new tests (`empty_and_single`, `many_occupied_superblocks`,
-`dense_and_sparse`). They cover `decode_superblocks` with `enc.blocks` empty and `read_superblock` on the
-recovered old bytes.
-
-**Job.** DONE, rc 0, 4 min 0 s (228.8 s in the benchmark; 8 min planned).
-28,638 terms, 8,841,823 docs, 1,500,950,638 postings. Term dictionary not counted.
-
-| geometry | total bytes | blocks= | superblocks= | bits/posting | round trip |
-|---|---|---|---|---|---|
-| 32/1 | 2,966,907,376 | 2,313,889,579 | 653,017,797 | 15.8135 | yes |
-| 64/1 | 2,863,819,563 | 2,385,327,571 | 478,491,992 | 15.2640 | yes |
-| 128/1 | 2,781,849,487 | 2,440,957,992 | 340,891,495 | 14.8271 | yes |
-
-**Against the baseline (20261224-03).** `blocks=` is exactly equal. `superblocks=` grows by 203.1 / 137.3 / 89.3 MB
-at S = 32 / 64 / 128 (includes the u32 per non-empty term, at most 0.11 MB).
-- Per occupied superblock that is about 3.5 / 3.2 / 2.8 bits. The counts (462 / 348 / 255 million) are the task's
-  estimates, not measured here.
-- Lab Elias-Fano spent 241.9 / 163.9 / 107.3 MB on these numbers, so this is 16-17 % smaller, in line with the
-  predicted 202 / 138 / 92 MB.
-
-**Other rows (totals).**
-- `sb_containers`: this format is smaller by 834.1 / 591.8 / 417.8 MB.
-- `pef`: smaller by 377.7 / 288.4 / 220.5 MB.
-- dense `simdbp`: about 13 times smaller.
-
-**Against the task's criteria.** Success: all terms round trip, `blocks=` is exact, and the total is below
-`sb_containers` at every S. The totals are within 4 MB of the predicted 2,966 / 2,865 / 2,785 MB.
-
-**Limits and notes.**
-- There is no directory over the new superblock positions, so they are read from the term's start.
-- Read cost was not measured.
-- `decode_blocks` copies both byte vectors before calling the baseline. This does not change sizes, but it would
-  matter if this decoder were timed.
-- As instructed, the rank field was kept and the directory was not tuned.
-- Nothing is unfinished.
-
 ## Decisions
-
-### Decision 20261225-04
-id: 20261225-04
-decision: KEEP
-reason: gate PASS, job rc 0, all terms round-trip at 32/1, 64/1 and 128/1, document level byte-identical to the baseline, added superblock positions counted (+203.1 / +137.3 / +89.3 MB, as predicted)
-claim: provisional
