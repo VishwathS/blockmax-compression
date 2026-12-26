@@ -1,0 +1,5 @@
+1:dense dense sparse boundary
+2:sparse sparse sparse dense
+3:boundary
+4:empty empty dense
+5:boundary boundary sparse sparse dense empty

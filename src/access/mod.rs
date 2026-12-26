@@ -5,6 +5,23 @@
 //! Search makes two kinds of read per kept term: every superblock maximum of the term, and
 //! the document values of each selected superblock.
 
+/// Declares the reader files and lists them. One name per format: the file
+/// `readers/<name>.rs`, which must define `Reader` with both [`Layout`] and [`timed::Timed`].
+macro_rules! register {
+    ($($name:ident),* $(,)?) => {
+        $(pub mod $name;)*
+
+        /// The counting readers, in the order of the output tables.
+        pub const ALL: &[&dyn super::Layout] = &[$(&$name::Reader {}),*];
+
+        /// Shows every timed reader to `v`, in the same order.
+        pub fn each_timed(v: &mut impl super::timed::Visitor) {
+            $(v.visit::<$name::Reader>(stringify!($name));)*
+        }
+    };
+}
+
+pub mod answers;
 pub mod ciff;
 pub mod probe;
 pub mod readers;
@@ -21,6 +38,19 @@ use probe::{Cost, Probe};
 pub struct Geometry {
     pub docs: u32,
     pub sb: u32,
+}
+
+impl Geometry {
+    pub fn superblocks(self) -> usize {
+        self.docs.div_ceil(self.sb) as usize
+    }
+    /// Documents of superblock `j`.
+    pub fn span(self, j: u32) -> (u32, u32) {
+        (
+            j * self.sb,
+            (j * self.sb).saturating_add(self.sb).min(self.docs),
+        )
+    }
 }
 
 /// How a layout serves the all-maxima read.

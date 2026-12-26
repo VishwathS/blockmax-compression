@@ -1,4 +1,4 @@
-//! Access simulator: the counting readers give the right answers, and the counts match
+//! FROZEN. Access simulator: the counting readers give the right answers, and the counts match
 //! numbers worked out by hand from each format's byte layout.
 use codecs::access::probe::{Cost, Items};
 use codecs::access::readers::ALL;
@@ -32,7 +32,7 @@ const G: Geometry = Geometry { docs: 1024, sb: 64 };
 const LIST: [Posting; 3] = [(5, 3), (70, 9), (600, 200)];
 
 #[test]
-fn simdbp_by_hand() {
+fn reader_check_simdbp_by_hand() {
     // 4 groups: one 128-byte header, group 0 at 4 bits (128 B), group 2 at 8 bits (256 B).
     let (m, q) = run("simdbp", G, &LIST, &[0, 1, 2, 9, 12]);
     // 16 maxima in one group at 8 bits.
@@ -46,7 +46,7 @@ fn simdbp_by_hand() {
 }
 
 #[test]
-fn sb_containers_by_hand() {
+fn reader_check_sb_containers_by_hand() {
     // Superblock level: u16, one 11-byte entry, 3 numbers, 3 maxima, 3 counts.
     let (m, q) = run("sb_containers", G, &LIST, &[0, 1, 9]);
     assert_eq!(m, cost(2 + 11 + 3 + 3, 1, 3, 3, 1));
@@ -56,7 +56,7 @@ fn sb_containers_by_hand() {
 }
 
 #[test]
-fn t56_by_hand() {
+fn reader_check_t56_by_hand() {
     // One 100-byte record; group 0 holds two pairs, group 2 one pair.
     let (m, q) = run("t56_fdir", G, &LIST, &[0, 1, 9]);
     assert_eq!(m, cost(100 + 6, 1, 3, 3, 1));
@@ -65,7 +65,7 @@ fn t56_by_hand() {
 }
 
 #[test]
-fn pef_by_hand() {
+fn reader_check_pef_by_hand() {
     // One partition: 12 + 13 bytes, 29 bits of Elias-Fano (7 low bits each), 3 values.
     let (m, q) = run("pef", G, &LIST, &[0, 1, 9]);
     assert_eq!((m.regions, m.items), (1, cost(0, 0, 3, 3, 1).items));
@@ -74,7 +74,7 @@ fn pef_by_hand() {
 }
 
 #[test]
-fn bic_by_hand() {
+fn reader_check_bic_by_hand() {
     // Documents: u32, frame (2 + 1 length bytes, 17 bits), 1 chunk header, residuals all
     // zero (0 bits), a 16-byte entry. Superblocks: 1 width byte, 3 maxima, u32 count.
     let (m, q) = run("bic_pfor32_sbd_res_dir", G, &LIST, &[0, 1, 9]);
@@ -90,7 +90,7 @@ fn bic_by_hand() {
 }
 
 #[test]
-fn only_one_layout_needs_a_full_decode() {
+fn reader_check_only_one_layout_needs_a_full_decode() {
     let full: Vec<_> = ALL
         .iter()
         .filter(|l| l.maxima_read() == MaximaRead::FullDecode)
@@ -124,7 +124,7 @@ fn random_list(docs: u32, seed: u64) -> Vec<Posting> {
 
 /// `Term` itself panics on a wrong answer, so this checks every reader on every superblock.
 #[test]
-fn answers_are_right_and_counts_consistent() {
+fn reader_check_answers_are_right_and_counts_consistent() {
     for docs in [1, 63, 1000, 70_001] {
         for sb in [32, 64, 128] {
             let g = Geometry { docs, sb };
@@ -160,7 +160,7 @@ fn answers_are_right_and_counts_consistent() {
 
 #[test]
 #[should_panic(expected = "wrong postings")]
-fn a_wrong_answer_stops_the_run() {
+fn reader_check_a_wrong_answer_stops_the_run() {
     let mut other = LIST;
     other[1].1 = 10;
     let index = Occupied::new(G, &other);

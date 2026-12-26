@@ -1,7 +1,7 @@
-//! The timed readers give the right scores and decode exactly the numbers their counting
+//! FROZEN. The timed readers give the right scores and decode exactly the numbers their counting
 //! twins count.
-use codecs::access::readers::ALL;
-use codecs::access::timed::{self, Bic, Pef, SbContainers, Simdbp, Stored, T56Fdir, Tally, Timed};
+use codecs::access::readers::{self, ALL};
+use codecs::access::timed::{self, Stored, Tally, Timed, Visitor};
 use codecs::access::{Geometry, Occupied, Term};
 use codecs::bs1::{Posting, superblock_maxima};
 
@@ -87,8 +87,32 @@ fn random_list(docs: u32, seed: u64) -> Vec<Posting> {
     out
 }
 
+/// Checks every registered reader on some lists.
+struct CheckAll<'a>(Geometry, &'a [Vec<Posting>], &'a [u32]);
+impl Visitor for CheckAll<'_> {
+    fn visit<L: Timed>(&mut self, _: &'static str) {
+        check::<L>(self.0, self.1, self.2);
+    }
+}
+
+struct Names(Vec<&'static str>);
+impl Visitor for Names {
+    fn visit<L: Timed>(&mut self, name: &'static str) {
+        assert_eq!(name, L::NAME, "file name and Timed::NAME differ");
+        self.0.push(name);
+    }
+}
+
 #[test]
-fn timed_readers_match_their_twins() {
+fn reader_check_names_agree() {
+    let mut timed = Names(Vec::new());
+    readers::each_timed(&mut timed);
+    let counting: Vec<_> = ALL.iter().map(|l| l.format().name()).collect();
+    assert_eq!(timed.0, counting, "file name and format name differ");
+}
+
+#[test]
+fn reader_check_timed_match_their_twins() {
     for docs in [1, 63, 1000, 70_001, 400_000] {
         for sb in [32, 64, 128] {
             let g = Geometry { docs, sb };
@@ -106,12 +130,7 @@ fn timed_readers_match_their_twins() {
             let some: Vec<u32> = all.iter().copied().filter(|j| j * 7 % 11 < 2).collect();
             for lists in &queries {
                 for selected in [&all, &some] {
-                    check::<Simdbp>(g, lists, selected);
-                    check::<T56Fdir>(g, lists, selected);
-                    check::<SbContainers>(g, lists, selected);
-                    check::<Pef>(g, lists, selected);
-                    check::<Bic<false>>(g, lists, selected);
-                    check::<Bic<true>>(g, lists, selected);
+                    readers::each_timed(&mut CheckAll(g, lists, selected));
                 }
             }
         }

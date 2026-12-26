@@ -20,6 +20,10 @@ memory of earlier turns for facts; the files are the record.
   idea, test, "works on some data but not others", split, iterate.
 - Size matters most; speed is a budget, not a target. Any change under about 200 us per query at k = 1000
   (about +10%) is acceptable if the size reduction is worth it.
+- How the night loop applies that budget (Vishwath, 2026-12-25): every result reports size AND replay time, and the
+  target is that a format fits within ~+10% of dense SIMDBP's replay time at 64/1 (`research/timing.tsv`, column
+  `vs_simdbp` at most 1.10, configs A and C). Where program.md or older notes say "size and correctness only" or
+  "latency is not measured overnight", this rule replaces them.
 - Test configs: A = k 1000, gamma 1000, beta 0.33, mu 1e-4; C = k 10, gamma 250, beta 0.33, mu 1e-4.
 - Current direction: block size 1 (64/1 first, then 32/1 and 128/1), where block maxes are the whole index and
   no forward index is needed. He considers forward-index work a dead end.
@@ -42,12 +46,12 @@ Every task you write in HANDOFF.md must contain:
 2. Hypothesis and mechanism: what you expect and why it should happen.
 3. Prediction with numbers, written before the run (for example "bits per posting drops from 24 to 19-21").
 4. Exactly what changes, and what stays fixed. Change one thing at a time.
-5. Measurement: which metrics, on which data, compared against which baseline.
+5. Measurement: which metrics, on which data, compared against which baseline. Always both size and replay time.
 6. Success, failure and stop criteria.
 7. Expected run time in minutes (used for scheduling the check-ins), and a hard time limit.
 
 Before you record any finding in NOTEBOOK.md, answer these in writing (they are the questions Vishwath asks):
-1. Is this a size change, a speed change, or both?
+1. Is this a size change, a speed change, or both? Give both numbers: GB, and replay us per query against SIMDBP.
 2. Compared with what: SIMDBP, the current best, or raw data? (Lead with SIMDBP and the current best.)
 3. Measured, estimated, or assumed? Which parts of the number are which?
 4. Does it depend on the search config (k, beta, mu, gamma), the geometry, the dataset or the doc ordering?
@@ -67,7 +71,8 @@ After each result:
 - Small differences need repeats. Treat anything below the measured noise as no difference.
 - Remember Amdahl: a 3x faster component that takes 2% of the time saves about 1.3%.
 - Lab speed numbers have misled this project twice (random access order, and a replay that under-predicted
-  real cost about 8x). Lab speed is a filter, never a verdict. End-to-end search decides.
+  real cost about 8x). Lab speed is a filter, never a verdict. End-to-end search decides. The night replay is lab
+  speed: real access order, kept query terms only, 64/1 only. Always label it "lab replay, kept terms only".
 - Say what a number is and is not. Size results do not depend on the search config; speed results do.
   A read-path change is not compression. A result against raw data is not a result against SIMDBP.
 
@@ -154,7 +159,7 @@ Never poll in a loop yourself. If a run failed or timed out, read its log, recor
 ## 6. Morning report (loop/MORNING_REPORT.md, written when the session ends for any reason)
 
 1. One-paragraph summary: what was learned tonight and whether the current best changed.
-2. Table of every task tried: id, question, prediction, result, kept or dropped, one-line reason.
+2. Table of every task tried: id, question, prediction, result (size and replay time), kept or dropped, one-line reason.
 3. Method catalogue changes.
 4. Current best per geometry, against SIMDBP.
 5. Morning questions, each with the default you already applied.

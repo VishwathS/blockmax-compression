@@ -1,3 +1,4 @@
+//! FROZEN (listed in ~/lsp-work/orch/FROZEN_BENCH.sha256; never edit it in an experiment).
 //! Access simulator for block size one (see `src/access/` and `research/simulator_plan.md`).
 //!
 //! bs1_access validate --ciff P --queries P --grid P._superblocks.bin --trace P
@@ -7,11 +8,16 @@
 //! nice -n 10 taskset -c 2 bs1_access time --ciff P --queries P --out DIR [--every N] [--layouts a,b]
 //!     Times the same reads on the pinned core and writes DIR/timing_<geometry>_<config>.tsv.
 //!     Build it with target-cpu=native, as Parker's search is built.
+//! nice -n 10 taskset -c 2 bs1_access night --format NAME --ciff P --queries P --dataset LABEL
+//!         --task ID --branch B --commit C --timing research/timing.tsv
+//!     The night job's second step: times one format at 64/1, configs A and C, compares its
+//!     answers with the frozen hashes (`src/access/answers.rs`) and appends one row per
+//!     config. On a missing reader or a wrong answer it writes no row and fails.
 use codecs::access::probe::Cost;
-use codecs::access::readers::ALL;
+use codecs::access::readers::{self, ALL};
 use codecs::access::select::{self, CONFIG_A, CONFIG_C, Config, QueryTerm};
-use codecs::access::timed::{self, Bic, Pef, SbContainers, Simdbp, Stored, T56Fdir, Tally, Timed};
-use codecs::access::{Geometry, MaximaRead, Occupied, QueryCost, Term, ciff};
+use codecs::access::timed::{self, Stored, Tally, Timed, Visitor};
+use codecs::access::{Geometry, MaximaRead, Occupied, QueryCost, Term, answers, ciff};
 use codecs::bs1::{Posting, superblock_maxima};
 use codecs::grid::Grid;
 use codecs::lab::replay;
@@ -553,13 +559,56 @@ fn mix(h: u64, x: &[u16]) -> u64 {
         .fold(h, |h, &v| (h ^ u64::from(v)).wrapping_mul(0x100_0000_01b3))
 }
 
-struct Workload<'a> {
-    q: &'a Queries,
+struct Workload {
+    q: Queries,
+    /// Superblock sizes to time.
+    sbs: Vec<u32>,
     /// Bound weights of each query's kept terms.
     weights: Vec<Vec<u8>>,
     /// [geometry][config][query]
     selected: Vec<Vec<Vec<Vec<u32>>>>,
     docs: u32,
+}
+
+impl Workload {
+    /// Reads the queries and selects their superblocks: every `every`-th query, sizes `sbs`.
+    fn new(a: &Args, sbs: &[u32], every: usize) -> Result<Self> {
+        let cpus = status("Cpus_allowed_list");
+        if cpus != "2" {
+            return Err(
+                format!("run under `nice -n 10 taskset -c 2`; allowed CPUs are {cpus}").into(),
+            );
+        }
+        if !cfg!(target_feature = "avx2") {
+            return Err("build with -C target-cpu=native".into());
+        }
+        let t0 = Instant::now();
+        let (docs, names) = stream(a.get("--ciff")?, true, |_| false, |_, _, _| {})?;
+        let q = Queries::load(a.get("--queries")?, &names, CONFIG_A.beta)?.every(every);
+        let maxima = collect_maxima(a.get("--ciff")?, &q, sbs)?;
+        let selected = (0..sbs.len())
+            .map(|k| {
+                let row = |s: usize| &maxima[s].rows[k][..];
+                CONFIGS
+                    .iter()
+                    .map(|&c| select_all(&q, &maxima, row, c))
+                    .collect()
+            })
+            .collect();
+        eprintln!(
+            "{TIMING_LABEL}\n{} queries, {} terms, {:.0} s",
+            q.kept.len(),
+            q.terms.len(),
+            t0.elapsed().as_secs_f64()
+        );
+        Ok(Self {
+            weights: q.kept.iter().map(|k| select::bound_weights(k)).collect(),
+            q,
+            sbs: sbs.to_vec(),
+            selected,
+            docs,
+        })
+    }
 }
 
 /// Result of one layout at one geometry and config.
@@ -576,7 +625,7 @@ struct Timing {
 fn time_one<L: Timed>(w: &Workload, stored: &[Stored], k: usize, c: usize) -> Timing {
     let g = Geometry {
         docs: w.docs,
-        sb: SBS[k],
+        sb: w.sbs[k],
     };
     let most = w.q.kept.iter().map(Vec::len).max().unwrap_or(0);
     let mut states: Vec<L::State> = (0..most).map(|_| L::state(g)).collect();
@@ -621,22 +670,53 @@ fn time_one<L: Timed>(w: &Workload, stored: &[Stored], k: usize, c: usize) -> Ti
     }
 }
 
+/// Times the registered layouts named in `only` (all of them if `None`).
+struct TimeLayouts<'a> {
+    a: &'a Args,
+    w: &'a Workload,
+    only: Option<Vec<&'a str>>,
+    /// (geometry, config, result)
+    out: Vec<(usize, usize, Timing)>,
+    error: Result<()>,
+}
+
+impl<'a> TimeLayouts<'a> {
+    fn run(
+        a: &'a Args,
+        w: &'a Workload,
+        only: Option<&'a str>,
+    ) -> Result<Vec<(usize, usize, Timing)>> {
+        let mut v = Self {
+            a,
+            w,
+            only: only.map(|l| l.split(',').collect()),
+            out: Vec::new(),
+            error: Ok(()),
+        };
+        readers::each_timed(&mut v);
+        v.error?;
+        Ok(v.out)
+    }
+}
+
+impl Visitor for TimeLayouts<'_> {
+    fn visit<L: Timed>(&mut self, name: &'static str) {
+        if self.error.is_ok() && self.only.as_ref().is_none_or(|l| l.contains(&name)) {
+            self.error = time_layout::<L>(self.a, self.w, &mut self.out);
+        }
+    }
+}
+
 fn time_layout<L: Timed>(
     a: &Args,
     w: &Workload,
     out: &mut Vec<(usize, usize, Timing)>,
 ) -> Result<()> {
-    if a.0
-        .get("--layouts")
-        .is_some_and(|l| !l.split(',').any(|x| x == L::NAME))
-    {
-        return Ok(());
-    }
     let t0 = Instant::now();
     let format = ALL
         .iter()
         .find(|l| l.format().name() == L::NAME)
-        .unwrap()
+        .ok_or_else(|| format!("{}: Timed::NAME is not a registered format", L::NAME))?
         .format();
     let slots: Vec<Mutex<Vec<Stored>>> = w.q.terms.iter().map(|_| Mutex::default()).collect();
     stream(
@@ -645,7 +725,7 @@ fn time_layout<L: Timed>(
         |id| w.q.slot(id).is_some(),
         |id, docs, postings| {
             let mut v: Vec<Stored> = Vec::new();
-            for sb in SBS {
+            for &sb in &w.sbs {
                 let mut s = Stored::new(&format.encode(docs, sb, &postings));
                 if let Some(first) = v.first() {
                     s.share(first);
@@ -655,7 +735,7 @@ fn time_layout<L: Timed>(
             *slots[w.q.slot(id).unwrap()].lock().unwrap() = v;
         },
     )?;
-    let mut by_sb: Vec<Vec<Stored>> = SBS.iter().map(|_| Vec::new()).collect();
+    let mut by_sb: Vec<Vec<Stored>> = w.sbs.iter().map(|_| Vec::new()).collect();
     for s in slots {
         for (k, x) in s.into_inner().unwrap().into_iter().enumerate() {
             by_sb[k].push(x);
@@ -673,7 +753,7 @@ fn time_layout<L: Timed>(
             eprintln!(
                 "{} {}/1 {}: {:.0} s, load {load} -> {}, involuntary switches {switches} -> {}, hash {:016x}",
                 L::NAME,
-                SBS[k],
+                w.sbs[k],
                 config.name,
                 t1.elapsed().as_secs_f64(),
                 load_average(),
@@ -694,13 +774,6 @@ fn spread(mut v: Vec<f64>) -> String {
 
 fn time(a: &Args) -> Result<()> {
     let t0 = Instant::now();
-    let cpus = status("Cpus_allowed_list");
-    if cpus != "2" {
-        return Err(format!("run under `nice -n 10 taskset -c 2`; allowed CPUs are {cpus}").into());
-    }
-    if !cfg!(target_feature = "avx2") {
-        return Err("build with -C target-cpu=native".into());
-    }
     let dir = Path::new(a.get("--out")?);
     let path = |sb: u32, c: &Config| dir.join(format!("timing_{sb}-1_{}.tsv", c.name));
     for sb in SBS {
@@ -711,39 +784,9 @@ fn time(a: &Args) -> Result<()> {
         }
     }
     let every: usize = a.0.get("--every").map_or(Ok(1), |s| s.parse())?;
-    let (docs, names) = stream(a.get("--ciff")?, true, |_| false, |_, _, _| {})?;
-    let q = Queries::load(a.get("--queries")?, &names, CONFIG_A.beta)?.every(every);
-    let maxima = collect_maxima(a.get("--ciff")?, &q, &SBS)?;
-    let selected = (0..SBS.len())
-        .map(|k| {
-            let row = |s: usize| &maxima[s].rows[k][..];
-            CONFIGS
-                .iter()
-                .map(|&c| select_all(&q, &maxima, row, c))
-                .collect()
-        })
-        .collect();
-    drop(maxima);
-    let w = Workload {
-        weights: q.kept.iter().map(|k| select::bound_weights(k)).collect(),
-        q: &q,
-        selected,
-        docs,
-    };
-    let n = q.kept.len();
-    eprintln!(
-        "{TIMING_LABEL}\n{n} queries, {} terms, {:.0} s",
-        q.terms.len(),
-        t0.elapsed().as_secs_f64()
-    );
-
-    let mut all = Vec::new();
-    time_layout::<Simdbp>(a, &w, &mut all)?;
-    time_layout::<T56Fdir>(a, &w, &mut all)?;
-    time_layout::<SbContainers>(a, &w, &mut all)?;
-    time_layout::<Pef>(a, &w, &mut all)?;
-    time_layout::<Bic<true>>(a, &w, &mut all)?;
-    time_layout::<Bic<false>>(a, &w, &mut all)?;
+    let w = Workload::new(a, &SBS, every)?;
+    let n = w.q.kept.len();
+    let all = TimeLayouts::run(a, &w, a.0.get("--layouts").map(String::as_str))?;
 
     check_disk()?;
     for (k, &sb) in SBS.iter().enumerate() {
@@ -813,6 +856,109 @@ fn time(a: &Args) -> Result<()> {
     Ok(())
 }
 
+/// The geometry the night job times.
+const NIGHT_SB: u32 = 64;
+const NIGHT_LABEL: &str = "lab replay, kept terms only";
+const TIMING_HEADER: &str = "date\ttask_id\tbranch\tcommit\tmethod\tgeometry\tconfig\tdataset\tqueries\t\
+    median_us\tp99_us\tns_per_number\tsimdbp_median_us\tvs_simdbp\tfits_within_10pct\t\
+    maxima_median_us\tsuperblock_median_us\tlabel\tnotes";
+
+/// A number worked out from one repeat (its times per query).
+type OfRepeat<'a> = dyn Fn(&[(u64, u64)]) -> f64 + 'a;
+
+fn night(a: &Args) -> Result<()> {
+    let t0 = Instant::now();
+    let name = a.get("--format")?;
+    if !ALL.iter().any(|l| l.format().name() == name) {
+        return Err(format!("no reader registered for {name} (src/access/readers/)").into());
+    }
+    let dataset = a.get("--dataset")?;
+    let want = CONFIGS
+        .iter()
+        .map(|c| answers::find(dataset, NIGHT_SB, c.name))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| format!("no frozen answers for dataset {dataset}"))?;
+    let timing = Path::new(a.get("--timing")?);
+    let who = [a.get("--task")?, a.get("--branch")?, a.get("--commit")?].join("\t");
+
+    let w = Workload::new(a, &[NIGHT_SB], 1)?;
+    let n = w.q.kept.len();
+    let all = TimeLayouts::run(a, &w, Some(name))?;
+    if all.len() != CONFIGS.len() {
+        return Err(format!("{name}: {} results, expected {}", all.len(), CONFIGS.len()).into());
+    }
+    let date = Command::new("date").arg("+%F %H:%M").output()?.stdout;
+    let date = String::from_utf8(date)?;
+    let mut rows = String::new();
+    for ((_, c, t), want) in all.iter().zip(want) {
+        let config = CONFIGS[*c].name;
+        if (w.docs, n) != (want.docs, want.queries) {
+            return Err(format!(
+                "{dataset}: {} documents and {n} queries, not the data of the frozen answers",
+                w.docs
+            )
+            .into());
+        }
+        if t.hash != want.hash {
+            return Err(format!(
+                "{name} {NIGHT_SB}/1 {config}: WRONG ANSWERS, hash {:016x}, expected {:016x}",
+                t.hash, want.hash
+            )
+            .into());
+        }
+        let numbers = (t.numbers.positions + t.numbers.impacts) as f64;
+        // Median over the repeats of `f` of one repeat, with the smallest and largest.
+        let over = |f: &OfRepeat| {
+            let mut v: Vec<f64> = t.ns.iter().map(|r| f(r)).collect();
+            v.sort_unstable_by(f64::total_cmp);
+            (v[v.len() / 2], v[0], v[v.len() - 1])
+        };
+        let rank = |q: f64, get: fn(&(u64, u64)) -> u64| {
+            over(&move |r| {
+                let mut v: Vec<u64> = r.iter().map(get).collect();
+                v.sort_unstable();
+                v[((q * n as f64).ceil() as usize).max(1) - 1] as f64 / 1e3
+            })
+        };
+        let (median, low, high) = rank(0.5, |t| t.0 + t.1);
+        let p99 = rank(0.99, |t| t.0 + t.1).0;
+        let per = over(&|r| r.iter().map(|t| t.0 + t.1).sum::<u64>() as f64 / numbers).0;
+        let versus = match want.simdbp_median_us {
+            Some(us) => {
+                let fits = if median <= answers::TARGET * us {
+                    "yes"
+                } else {
+                    "no"
+                };
+                format!("{us:.2}\t{:.3}\t{fits}", median / us)
+            }
+            None => "NA\tNA\tNA".to_string(),
+        };
+        let _ = writeln!(
+            rows,
+            "{}\t{who}\t{name}\t{NIGHT_SB}/1\t{config}\t{dataset}\t{n}\t{median:.2}\t{p99:.2}\t{per:.3}\t{versus}\t{:.2}\t{:.2}\t{NIGHT_LABEL}\t\
+             low_us={low:.2};high_us={high:.2};repeats={REPEATS};load={};hash={:016x};bench=bs1_access",
+            date.trim(),
+            rank(0.5, |t| t.0).0,
+            rank(0.5, |t| t.1).0,
+            load_average(),
+            t.hash
+        );
+    }
+    check_disk()?;
+    if !timing.exists() {
+        rows.insert_str(0, &format!("{TIMING_HEADER}\n"));
+    }
+    File::options()
+        .create(true)
+        .append(true)
+        .open(timing)?
+        .write_all(rows.as_bytes())?;
+    print!("{rows}");
+    eprintln!("timing done in {:.0} s", t0.elapsed().as_secs_f64());
+    Ok(())
+}
+
 struct Args(HashMap<String, String>);
 impl Args {
     fn get(&self, name: &str) -> Result<&str> {
@@ -824,7 +970,7 @@ fn main() -> Result<()> {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let (command, flags) = raw
         .split_first()
-        .ok_or("usage: bs1_access validate|run|time --flag value ...")?;
+        .ok_or("usage: bs1_access validate|run|time|night --flag value ...")?;
     if !flags.len().is_multiple_of(2) {
         return Err("flags come in --name value pairs".into());
     }
@@ -844,6 +990,7 @@ fn main() -> Result<()> {
         }
         "run" => run(&a)?,
         "time" => time(&a)?,
+        "night" => night(&a)?,
         other => return Err(format!("unknown command {other}").into()),
     }
     Ok(())
