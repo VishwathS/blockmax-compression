@@ -30,6 +30,7 @@ pub mod pef_vpack32_sbd;
 pub mod pef_vpack32_sbd_res;
 pub mod per_term_min;
 pub mod sb_containers;
+pub mod sb_containers_nibbles;
 pub mod sb_containers_packed;
 pub mod sb_containers_simd;
 pub mod sb_high_nibble;
@@ -63,6 +64,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &sb_containers::SbContainers,
     &sb_containers_simd::SbContainersSimd,
     &sb_containers_packed::SbContainersPacked,
+    &sb_containers_nibbles::SbContainersNibbles,
     &sb_high_nibble::SbHighNibble,
     &simdbp::Simdbp,
     &t56_bitmap::T56Bitmap,
