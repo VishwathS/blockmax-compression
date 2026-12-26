@@ -251,6 +251,8 @@ superblock selection, and the query terms that search drops are left out. All at
 | list or bitmap, residuals below the superblock max, AVX2 reader | 3.12 GB | 436 us (1.02 x) | 237 us (0.91 x) |
 | blocks of 128 postings, skip entries, no exceptions | 3.65 GB | 708 us (1.67 x) | 305 us (1.17 x) |
 | blocks of 128 postings, skip entries, with exceptions | 3.25 GB | 787 us (1.85 x) | 330 us (1.27 x) |
+| same blocks, doc id gaps in Simple16 | 3.19 GB | 1169 us (2.75 x) | 456 us (1.75 x) |
+| same blocks, doc id gaps in my version of QMX | 3.44 GB | 876 us (2.06 x) | 360 us (1.38 x) |
 | dense/sparse groups as in the second row, no stored offsets | 4.15 GB | 345 us (0.81 x) | 183 us (0.70 x) |
 | alternating dense and sparse stretches, no packing | 4.39 GB | 786 us (1.85 x) | 369 us (1.42 x) |
 | alternating stretches, sparse part bit-packed | 3.44 GB | 1026 us (2.41 x) | 445 us (1.71 x) |
@@ -284,9 +286,14 @@ readers, so it doesn't say the idea is slow. Even with a faster reader they'd be
 For the dense/sparse groups, the stored offset of each group wasn't needed, since the group's type byte already gives its length.
 Dropping the offsets saves 383 MB (8.5 %) and I can't measure any slowdown. The list or bitmap version is still smaller.
 
-The two "blocks of 128 postings" rows are my attempt at an inverted index: doc id gaps and values in blocks of 128. Exceptions bring it from 3.65 to 3.25 GB.
+The first two "blocks of 128 postings" rows are my attempt at an inverted index: doc id gaps and values in blocks of 128. Exceptions bring it from 3.65 to 3.25 GB.
 0.63 GB of that is my superblock level, so the doc part alone is 2.62 GB. The times are for reading one superblock at a time, which isn't
 how you'd search an inverted index, so please don't read them as inverted index speed.
+
+I also tried two codecs from your list there, Simple16 and QMX, only on the doc id gaps so the gap codec is the main thing that changes. Simple16
+saves 62 MB over exceptions (12 MB of that is a shorter skip entry). QMX costs 194 MB more. I wrote QMX from the idea in the paper and
+didn't check it against the author's code, and my version wastes some bytes at the end of each block, so real QMX could be smaller. Neither
+gets close to +10% here, since every read still decodes a whole block of 128. My Simple16 reader has no SIMD, so don't compare those two on speed.
 
 The really small versions above (interpolative doc ids and
 exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.

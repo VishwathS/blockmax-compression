@@ -190,3 +190,15 @@ format: qmx_pfor128_skip
 - Second round not earned: 64/1 is 357,988,811 B above the 3,085,265,915 B limit. Nothing is unfinished.
 
 ## Decisions
+
+### Decision 20261226-10
+id: 20261226-10
+decision: KEEP
+reason: gate PASS, all terms round-trip, timing ok; 3.187 GB at 64/1 (0.0850 x dense SIMDBP), A 1169.26 us (2.749 x) and C 455.57 us (1.750 x) in lab replay, kept terms only: misses the time target, kept as the measured row for Simple16 gaps
+claim: provisional
+
+### Decision 20261226-11
+id: 20261226-11
+decision: KEEP
+reason: gate PASS, all terms round-trip, timing ok; 3.443 GB at 64/1 (0.0918 x dense SIMDBP), A 876.32 us (2.060 x) and C 359.60 us (1.381 x) in lab replay, kept terms only: misses the time target, kept as an upper bound for QMX-style gaps
+claim: provisional
