@@ -240,13 +240,21 @@ superblock selection, and the query terms that search drops are left out. All at
 | SIMDBP rows | 37.49 GB | 425 us | 260 us |
 | dense/sparse groups, directory entry only for non-empty groups | 4.53 GB | 357 us (0.84 x) | 195 us (0.75 x) |
 | dense/sparse groups for superblock maxes, list or bitmap for docs | 3.65 GB | 465 us (1.09 x) | 245 us (0.94 x) |
+| list or bitmap, busiest 5 % of terms as dense/sparse groups | 3.83 GB | 433 us (1.02 x) | 253 us (0.97 x) |
 | list or bitmap, busiest 1 % of terms as dense/sparse groups | 3.56 GB | 549 us (1.29 x) | 349 us (1.34 x) |
-| list or bitmap per superblock | 3.46 GB | 695 us (1.63 x) | 468 us (1.80 x) |
+| list or bitmap per superblock, simple reader | 3.46 GB | 695 us (1.63 x) | 468 us (1.80 x) |
+| list or bitmap per superblock, AVX2 reader | 3.46 GB | 326 us (0.77 x) | 181 us (0.69 x) |
+| list or bitmap, values bit-packed, simple reader | 3.19 GB | 748 us (1.76 x) | 491 us (1.89 x) |
 
-So the 4.53 GB one fits in +10% with room to spare. The 3.65 GB one is right at the limit for k = 1000: my SIMDBP time moves by
-about 6% between builds, so I'd call that a maybe. What helped there was the superblock maxes. Reading them took 323 us in the
-list or bitmap version and takes 94 us as dense/sparse groups, for 197 MB more. The really small versions above (interpolative
-doc ids and exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.
+The main thing I learned is that the reader mattered more than the layout. List or bitmap looked too slow at first, but the same
+bytes with an AVX2 reader take less than half the time, so at 3.46 GB it's the smallest one I've timed that fits in +10%. I
+haven't tuned the other readers as much, so I wouldn't say yet that it's faster than the others in general. It also makes the
+versions that store busy terms differently pointless for now, since it's smaller and faster than the 5 % one.
+
+The last row packs each superblock's values at the bit width of the superblock max. No value can be bigger than the max, so I
+don't have to store a width. That takes values from 8 to 6.6 bits and saves 264 MB. It's too slow right now, but most of that is
+the simple reader, so an AVX2 reader for it is what I'd try next. The really small versions above (interpolative doc ids and
+exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.
 
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I guessed the dense/sparse hybrid with a directory, so
 I built my version of it, and it comes out at 6.94 GB at 64/1. About half of its doc level is directory, mostly for

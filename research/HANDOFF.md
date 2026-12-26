@@ -251,3 +251,21 @@ times are slightly above the point guesses (416 / 245 us). `t56sb_containers` is
 held-out-only time was measured. Timing exists only at 64/1. Nothing else surprising or unfinished.
 
 ## Decisions
+
+### Decision 20261225-12
+id: 20261225-12
+decision: KEEP
+reason: gate, round trip and timing ok; same 3.456 GB as sb_containers on purpose, tuned reader at A 325.52 us (0.765 x dense SIMDBP) and C 180.51 us (0.693 x), lab replay, kept terms only: smallest timed layout that fits the target
+claim: provisional
+
+### Decision 20261225-13
+id: 20261225-13
+decision: KEEP
+reason: gate, round trip and timing ok; 3.191 GB at 64/1 (-264.5 MB vs sb_containers), but A 748.44 us (1.760 x dense SIMDBP) and C 490.60 us (1.885 x), lab replay, kept terms only: misses the target with an untuned reader
+claim: provisional
+
+### Decision 20261225-14
+id: 20261225-14
+decision: KEEP
+reason: gate, round trip and timing ok; 3.826 GB at 64/1, A 432.93 us (1.018 x dense SIMDBP) and C 253.23 us (0.973 x), lab replay, kept terms only: fits, but sb_containers_simd is both smaller and faster
+claim: provisional
