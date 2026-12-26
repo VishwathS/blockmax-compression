@@ -30,4 +30,5 @@ register! {
     pfor128_skip,
     sb_containers_res_simd,
     alt_packed_sparse_skip,
+    t56_bitmap_sizes,
 }

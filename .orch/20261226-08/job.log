@@ -1,0 +1,29 @@
+== step 1: size and round trip
+bs1_bench: format t56_bitmap_sizes | 28638 terms, 8841823 docs | sb [32, 64, 128]
+bs1_bench: 1/28638 terms, 0 s
+bs1_bench: 2049/28638 terms, 4 s
+bs1_bench: 4097/28638 terms, 8 s
+bs1_bench: 6145/28638 terms, 10 s
+bs1_bench: 8193/28638 terms, 18 s
+bs1_bench: 10241/28638 terms, 26 s
+bs1_bench: 12289/28638 terms, 33 s
+bs1_bench: 14337/28638 terms, 41 s
+bs1_bench: 16385/28638 terms, 48 s
+bs1_bench: 18433/28638 terms, 56 s
+bs1_bench: 20481/28638 terms, 64 s
+bs1_bench: 22529/28638 terms, 71 s
+bs1_bench: 24577/28638 terms, 78 s
+bs1_bench: 26625/28638 terms, 87 s
+bs1_bench: 32/1 total 4410947299 B (23.5102 bits/posting), round trip yes
+bs1_bench: 64/1 total 4146202277 B (22.0991 bits/posting), round trip yes
+bs1_bench: 128/1 total 3931640835 B (20.9555 bits/posting), round trip yes
+bs1_bench: DONE in 92.0 s
+== step 2: timing replay (lab replay, kept terms only)
+lab replay timing on real access order, kept terms only, not end-to-end search
+6980 queries, 10760 terms, 10 s
+t56_bitmap_sizes: encoded, 6 s
+t56_bitmap_sizes 64/1 A: 14 s, load 1.85 -> 1.66, involuntary switches 29 -> 98, hash e7d61dc35338e467
+t56_bitmap_sizes 64/1 C: 8 s, load 1.66 -> 1.56, involuntary switches 116 -> 158, hash a551c5cf3b523d46
+2026-12-26 04:31	20261226-08	exp/20261226-08	db8104c	t56_bitmap_sizes	64/1	A	bp_spladev3	6980	345.44	701.78	0.279	425.30	0.812	yes	83.95	261.14	lab replay, kept terms only	low_us=344.54;high_us=345.89;repeats=3;load=1.56;hash=e7d61dc35338e467;bench=bs1_access
+2026-12-26 04:31	20261226-08	exp/20261226-08	db8104c	t56_bitmap_sizes	64/1	C	bp_spladev3	6980	182.81	371.76	0.211	260.30	0.702	yes	83.61	98.35	lab replay, kept terms only	low_us=182.74;high_us=183.15;repeats=3;load=1.56;hash=a551c5cf3b523d46;bench=bs1_access
+timing done in 38 s
