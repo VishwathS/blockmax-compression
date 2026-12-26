@@ -231,6 +231,23 @@ exceptions on plain values (0.35 bits per value), which is less than I expected.
 still beats it at 32 and 64 docs (by 87 and 15 MB), and Huffman wins by 40 MB at 128. It's only a reference, since you
 have to decode a term's values from the start. I haven't tried Huffman on the residuals.
 
+I also have a first look at speed now. I replay the reads that search does for the 6,980 dev queries (all superblock maxes of
+each term, then the superblocks that get picked) and time only the decoding. It's not end-to-end search: no top-k, no
+superblock selection, and the query terms that search drops are left out. All at 64/1, median time per query:
+
+| layout | size | k = 1000 | k = 10 |
+|---|---:|---:|---:|
+| SIMDBP rows | 37.49 GB | 425 us | 260 us |
+| dense/sparse groups, directory entry only for non-empty groups | 4.53 GB | 357 us (0.84 x) | 195 us (0.75 x) |
+| dense/sparse groups for superblock maxes, list or bitmap for docs | 3.65 GB | 465 us (1.09 x) | 245 us (0.94 x) |
+| list or bitmap, busiest 1 % of terms as dense/sparse groups | 3.56 GB | 549 us (1.29 x) | 349 us (1.34 x) |
+| list or bitmap per superblock | 3.46 GB | 695 us (1.63 x) | 468 us (1.80 x) |
+
+So the 4.53 GB one fits in +10% with room to spare. The 3.65 GB one is right at the limit for k = 1000: my SIMDBP time moves by
+about 6% between builds, so I'd call that a maybe. What helped there was the superblock maxes. Reading them took 323 us in the
+list or bitmap version and takes 94 us as dense/sparse groups, for 197 MB more. The really small versions above (interpolative
+doc ids and exceptions) are far too slow for this: the 2.86 GB one takes about 2,500 us at k = 1000.
+
 Question: your ~5.5-6 GB figure for 64/1, which layout was that? I guessed the dense/sparse hybrid with a directory, so
 I built my version of it, and it comes out at 6.94 GB at 64/1. About half of its doc level is directory, mostly for
 empty groups. That's bigger than your number, so you probably had something else in mind. If you tell me which one

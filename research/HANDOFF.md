@@ -288,3 +288,21 @@ Lab replay, kept terms only (6,980 queries, 64/1):
 - Only 64/1 was timed. Nothing is unfinished.
 
 ## Decisions
+
+### Decision 20261225-09
+id: 20261225-09
+decision: KEEP
+reason: all checks passed; 3.562 GB at 64/1, A 549 us (1.292 x dense SIMDBP), C 349 us (1.341 x), misses the time target (lab replay, kept terms only)
+claim: provisional
+
+### Decision 20261225-10
+id: 20261225-10
+decision: KEEP
+reason: all checks passed; 3.652 GB at 64/1, A 465 us (1.094 x dense SIMDBP, borderline), C 245 us (0.943 x, fits) (lab replay, kept terms only)
+claim: provisional
+
+### Decision 20261225-11
+id: 20261225-11
+decision: KEEP
+reason: all checks passed; bytes unchanged at 4.529 GB, new readers; A 357 us (0.840 x dense SIMDBP), C 195 us (0.749 x), fits (lab replay, kept terms only)
+claim: provisional
