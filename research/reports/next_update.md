@@ -215,7 +215,7 @@ one interpolative-coded list per term. Now all the superblock maxes can be read 
 | 64 docs | 2.86 GB | +137 MB (+5.0 %) | -592 MB | 0.076 x |
 | 128 docs | 2.78 GB | +89 MB (+3.3 %) | -418 MB | 0.076 x |
 
-It's the smallest layout I have where the bytes allow both reads. The list or bitmap version could still be the better
+When I built it, it was the smallest layout where the bytes allow both reads (the mask tree further down is now smaller at 32 and 64 docs). The list or bitmap version could still be the better
 one in practice, since it's plain bytes and this one has to decode interpolative codes and exceptions. I need to
 measure reads before picking.
 
@@ -254,6 +254,8 @@ superblock selection, and the query terms that search drops are left out. All at
 | same blocks, doc id gaps in Simple16 | 3.19 GB | 1169 us (2.75 x) | 456 us (1.75 x) |
 | same blocks, doc id gaps in my version of QMX | 3.44 GB | 876 us (2.06 x) | 360 us (1.38 x) |
 | dense/sparse groups as in the second row, no stored offsets | 4.15 GB | 345 us (0.81 x) | 183 us (0.70 x) |
+| tree of bit masks for doc ids, same value split | 2.83 GB | 554 us (1.30 x) | 299 us (1.15 x) |
+| per term, the smaller of the 3.09 GB one and blocks with exceptions | 3.08 GB | 424 us (1.00 x) | 217 us (0.83 x) |
 | alternating dense and sparse stretches, no packing | 4.39 GB | 786 us (1.85 x) | 369 us (1.42 x) |
 | alternating stretches, sparse part bit-packed | 3.44 GB | 1026 us (2.41 x) | 445 us (1.71 x) |
 
@@ -273,6 +275,15 @@ packed version, so I can't say yet that the split itself is what makes it fast.
 When a superblock has only one doc, its value is the superblock max, so there's no need to store it. Leaving those out of the split
 version saves 115 MB at 64 docs (170 at 32, 76 at 128) and costs no time I can measure. That gives 3.09 GB, 0.082 x the SIMDBP rows,
 and it's now the smallest one I've timed that fits in +10%.
+
+The next step down in size is a tree of bit masks. One byte says which of 8 children have anything in them, and only those children are
+stored, from groups of superblocks down to single docs. You don't need superblock numbers or doc counts, since you can count the bits.
+It's 2.83 GB at 64 docs, 8 % smaller than the 3.09 GB one (14 % smaller at 32 docs, but only 1 % at 128). It doesn't fit in +10% yet
+at k = 1000 (1.30 x), and k = 10 is close (1.15 x). I think the reason is that my reader has to add up all the counts before the superblock it
+wants, but I haven't profiled it. I want to try a faster reader or a few stored running totals.
+
+I also tried picking the smaller of two layouts for each term (the 3.09 GB one, or blocks of 128 with exceptions). It saves 0.1 %, so it's
+not worth it for those two.
 
 Your residual idea in this layout gives 3.12 GB, also without those single values. So here it's 38 MB bigger than the split version.
 Residuals need a stored bit width per superblock, while plain values can use the superblock max as their width for free, and the stored

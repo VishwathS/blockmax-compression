@@ -60,6 +60,8 @@ width of its largest value.
 | Compact T56 groups without offsets (`t56_bitmap_sizes`) | `t56_bitmap` without the 2-byte offset of each occupied group. The 1-byte kind already gives a group's length, so its start is a base stored every 32 occupied groups plus the lengths of at most 31 earlier groups, added up with AVX2 | **Frozen bench (20261226-08): 32/1 4,410,947,299, 64/1 4,146,202,277, 128/1 3,931,640,835 B** (0.1126 / 0.1106 / 0.1079 x dense SIMDBP). vs t56_bitmap **-398.9 / -382.8 / -373.2 MB (-8.3 / -8.5 / -8.7 %)**; vs pef +31.5 % at 64/1. **Time (64/1, lab replay, kept terms only): A median 345.44 / p99 701.78 us = 0.812 x dense SIMDBP, C 182.81 / 371.76 us = 0.702 x: fits the time target at both** | Smallest version of the T56 groups at both levels so far. No time difference to t56_bitmap larger than build drift (about 6 %) | Beaten by `sb_containers_simd`, which is 690.6 MB smaller and no slower (326 / 181 us, another build). An occupied document group holds 8.3 postings on average (180,515,446 groups, exact from the bytes saved), so 16-bit pairs dominate and the directory was not the main cost. The scalar fallback is untimed. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | our compact directory over groups in Parker's style (our threshold); deriving offsets from lengths is a known trick | KEEP; claim **provisional** (Challenges 20261226-08); not a candidate; says nothing about Parker's own directory; BP order only |
 | Patched blocks with Simple16 gaps (`s16_pfor128_skip`) | `pfor128_skip` with only the document gaps changed: they are stored in Simple16, which fills each 32-bit word with 1 to 28 gaps (4 bits say which of 16 layouts, 28 bits hold gaps). Values stay patched and bit-packed. The skip entry per block of 128 postings is 9 bytes instead of 10. Same superblock level | **Frozen bench (20261226-10): 32/1 3,468,562,793, 64/1 3,186,750,194, 128/1 2,983,139,925 B** (0.0885 / 0.0850 / 0.0819 x dense SIMDBP). Document level 2,555,731,114 B at every S (13.62 bits per posting). vs pfor128_skip -62.1 MB at every S (-1.9 % at 64/1), of which 50.3 MB (0.27 bits per posting) is the gap code and 11.7 MB the shorter skip entry; vs pef +3.7 / +1.1 / -0.6 %; vs sb_containers_nibbles_implied +124.3 / +101.5 / +79.8 MB. **Time (64/1, lab replay, kept terms only): A median 1169.26 / p99 2229.04 us = 2.749 x dense SIMDBP, C 455.57 / 894.88 us = 1.750 x: misses the target at both** | Slightly smaller than our patched gap container, the opposite of the prediction. The likely reason (not counted) is that it adapts every few gaps and has no exception bytes | Superblock reads take 1,096 us at A and 383 us at C, the maxima pass 74 us. A read decodes a whole block of 128, and the gap decoder is scalar, word by word (not profiled). **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | named by Parker; Zhang, Long & Suel 2008, extending Simple-9 (Anh & Moffat 2005) | KEEP; claim **provisional** (Challenges 20261226-10); tests Simple16 on gaps only, not as a whole index; not a candidate; BP order only |
 | Patched blocks with QMX-style gaps (`qmx_pfor128_skip`) | `pfor128_skip` with only the document gaps changed: they go into 16- or 32-byte words, all numbers of a word at one width, and the widths are kept apart in one-byte selectors with a repeat count. 9-byte skip entries, patched values, same superblock level | **Frozen bench (20261226-11): 32/1 3,725,067,325, 64/1 3,443,254,726, 128/1 3,239,644,457 B** (0.0951 / 0.0918 / 0.0889 x dense SIMDBP). Document level 2,812,235,646 B at every S (14.99 bits per posting). vs pfor128_skip +194.4 MB at every S (+6.0 % at 64/1): the gap code costs +206.2 MB (1.10 bits per posting), the shorter skip entry gives back 11.7 MB; vs pef +11.4 / +9.2 / +7.9 %; vs sb_containers_nibbles_implied +380.8 / +358.0 / +336.3 MB. **Time (64/1, lab replay, kept terms only): A median 876.32 / p99 1655.16 us = 2.060 x dense SIMDBP, C 359.60 / 694.15 us = 1.381 x: misses the target at both** | Nowhere. Less time than the Simple16 row, but that compares a vector reader with a scalar one | Larger than patched gaps and not faster. Our variant wastes bytes: a partly used last word in each block still stores most of its lanes (at most about 21 B per block = 247 MB, bound by arithmetic), and a run of consecutive documents in mid-block still needs a real word. Fixing the last word alone cannot bring 64/1 below about 3.197 GB. **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted. **All superblock maxima:** from the superblock level alone | named by Parker; Trotman 2014, written from the published idea and not checked against the author's code | KEEP; claim **provisional** (Challenges 20261226-11); an upper bound on size for QMX, so QMX itself is not settled; not a candidate; BP order only |
+| Positions as a tree of bit masks (`mask_tree_nibbles`) | Which documents a term has, at both levels, is one tree of 8-way masks: a byte says which of 8 children are occupied, and only occupied children are stored. From the bottom up: documents, runs of 8 documents, superblocks, groups of 8 and of 64 superblocks, chunks of 512. No superblock numbers, no document counts, no position lists; counts are the number of set bits. Maxima and values are coded as in `sb_containers_nibbles_implied` | **Frozen bench (20261226-12): 32/1 2,881,354,759, 64/1 2,828,507,763, 128/1 2,880,282,618 B** (0.0735 / 0.0755 / 0.0790 x dense SIMDBP). vs sb_containers_nibbles_implied **-462.9 / -256.8 / -23.1 MB (-13.8 / -8.3 / -0.8 %)**; vs pef -13.9 / -10.3 / -4.1 %; vs bic_pfor32_sbp_res_dir -85.6 / -35.3 / +98.4 MB. **Time (64/1, lab replay, kept terms only): A median 553.86 / p99 1104.48 us = 1.302 x dense SIMDBP: misses; C 298.82 / 601.60 us = 1.148 x: borderline** | Smallest timed layout with both reads at 64/1, and smallest measured with both reads at 32/1 and 64/1. At 64/1 the superblock level is 408.7 MB smaller than in the containers, the document level 151.9 MB larger | At 128/1 nearly a tie: a root mask takes 2 bytes there. This first reader is slow: superblock reads 440 us at A and 185 us at C, maxima pass 113 us. Without stored counts it must sum over all earlier occupied superblocks of the chunk, one at a time (likely cause, not profiled). **Reaching one superblock's window:** yes, without decoding from the term's start, directory counted; up to 511 earlier superblocks of the chunk are summed. **All superblock maxima:** from the superblock level alone | known structure (hierarchical bitmaps; Lang et al. 2020, Tree-Encoded Bitmaps; Pibiri 2021, recursive universe partitioning; both cited from memory, not checked), applied by us to the two block-max levels | KEEP; claim **provisional** (Challenges 20261226-12); a better reader is worth writing (question 51); BP order only |
+| Smaller of containers and patched blocks, per term (`min_nibbles_pfor`) | Each term is stored in `sb_containers_nibbles_implied` or in `pfor128_skip`, whichever takes fewer bytes over both levels, plus one tag byte per nonempty term | **Frozen bench (20261226-13): 32/1 3,341,751,691, 64/1 3,082,172,561, 128/1 2,900,434,981 B** (0.0853 / 0.0822 / 0.0796 x dense SIMDBP). vs the containers alone **-2.5 / -3.1 / -2.9 MB (-0.07 / -0.10 / -0.10 %)**. **Time (64/1, lab replay, kept terms only): A median 423.79 / p99 880.34 us = 0.996 x dense SIMDBP, C 216.78 / 451.42 us = 0.833 x: fits the time target at both** | Nowhere that matters. By 3.1 MB it is the smallest byte count that fits | The terms that chose patched blocks hold about 21.4 million occupied superblocks at 64/1 (6 %, arithmetic from superblocks=). They save the containers' 1-byte document counts (21.4 MB) and pay 18.3 MB more in the document level. So the gain comes from not storing counts, not from better positions. **Reaching one superblock's window:** yes, through the chosen side's directory, counted. **All superblock maxima:** from the superblock level alone | Parker (per-list choice); known (Pibiri & Venturini 2021 survey) | KEEP (rule: round trip yes); result **negative** for whole-term choice between these two layouts; claim **provisional** (Challenges 20261226-13); BP order only |
 | LACONIC second model | 4-bit query quantization model | none | | needs another dataset | Parker | morning question |
 
 ## Current best per geometry (offline size, lossless)
@@ -107,12 +109,14 @@ dependency for +203.1 / +137.3 / +89.3 MB (measured, 20261225-04; see the next t
 alt_dense_sparse (4.670 / 4.385 / 4.162 GB, 20261224-05) belongs to neither group: its directory reaches only a region
 of 65,536 documents. The same holds for alt_dense_packed_sparse (3.501 / 3.299 / 3.137 GB, 20261224-07).
 
-**Size AND time at 64/1** (updated 2026-12-26 05:10, best unchanged by 20261226-07 to -11; lab replay, kept terms only, not search latency; every layout
+**Size AND time at 64/1** (updated 2026-12-26 05:40; lab replay, kept terms only, not search latency; every layout
 here has a timed reader for both kinds of read, using only its counted bytes). **Smallest timed layout that fits the time target:
 `sb_containers_nibbles_implied`, 3.085 GB (0.082 x dense SIMDBP), 0.934 x its time at A and 0.809 x at C** (20261226-04, provisional).
+`min_nibbles_pfor` (20261226-13) also fits and is 3.1 MB (0.10 %) smaller, too little to justify two formats, so the containers stay the reference.
+**Smallest timed layout, whatever the time: `mask_tree_nibbles`, 2.829 GB (0.075 x)**, 1.302 x at A (misses) and 1.148 x at C (borderline) (20261226-12, provisional).
 Before it: `sb_containers_nibbles`, 3.201 GB, same time. `sb_containers_simd`, 3.456 GB, is still faster (0.765 / 0.693 x).
 Smallest of all, bare and untimed: bic_pfor32_sbd_res, 2.533 GB. Readers differ in tuning: only `sb_containers_simd`, the two
-nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document reader (`t56_bitmap_sizes` uses AVX2 to find a group, `qmx_pfor128_skip` to unpack gaps), so do not read the time column as a ranking of layouts.
+nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document reader (`t56_bitmap_sizes` uses AVX2 to find a group, `qmx_pfor128_skip` to unpack gaps, `mask_tree_nibbles` for part of its reads; `min_nibbles_pfor` uses its parents' readers), so do not read the time column as a ranking of layouts.
 
 | layout | GB | vs dense SIMDBP size | A median / p99 us | A x SIMDBP | C median / p99 us | C x SIMDBP | fits within ~+10 %? | source |
 |---|---:|---:|---:|---:|---:|---:|---|---|
@@ -136,6 +140,8 @@ nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document re
 | qmx_pfor128_skip | 3.443 | 0.0918 x | 876.32 / 1655.16 | 2.060 | 359.60 / 694.15 | 1.381 | no | 20261226-11 |
 | sb_containers_res_simd (same bytes as the next row) | 3.123 | 0.0833 x | 435.67 / 901.12 | 1.024 | 236.57 / 507.74 | 0.909 | yes (at A by less than build drift) | 20261226-06 |
 | sb_containers_res, tuned maxima pass, scalar documents | 3.123 | 0.0833 x | 636.77 / 1304.56 | 1.497 | 320.90 / 688.75 | 1.233 | no | 20261226-01 |
+| min_nibbles_pfor | 3.082 | 0.0822 x | 423.79 / 880.34 | 0.996 | 216.78 / 451.42 | 0.833 | yes | 20261226-13 |
+| mask_tree_nibbles | 2.829 | 0.0755 x | 553.86 / 1104.48 | 1.302 | 298.82 / 601.60 | 1.148 | no at A, borderline at C | 20261226-12 |
 | pef | 3.152 | 0.0841 x | 915 / 1,792* | 2.15 | 559 / 1,165* | 2.15 | no | program.md |
 | bic_pfor32_sbp_res_dir | 2.864 | 0.0764 x | 2,476* / 4,920* | about 5.6 | 1,384* / 2,874* | about 5.2 | no | SIM2.md |
 
@@ -143,17 +149,19 @@ nibble layouts and `sb_containers_res_simd` have a hand-written AVX2 document re
 differ by about 6 %, so 1.04 to 1.16 counts as borderline.
 
 Best in BYTES that can do BOTH: fetch one superblock through a counted directory, and read all superblock maxima of a term
-without the document level (updated 2026-12-25, Challenges 20261225-04). It is far too slow in the replay (table above):
+without the document level (updated 2026-12-26, Challenges 20261226-12). At 64/1 the new best misses the time target at A (1.302 x), and
+bic_pfor32_sbp_res_dir is far too slow (table above):
 
 | geometry | layout | total bytes | vs dense SIMDBP (measured) | vs pef (all maxima only, no directory) | results.tsv row |
 |---|---|---:|---:|---:|---|
-| 32/1 | bic_pfor32_sbp_res_dir (provisional) | 2,966,907,376 | 0.0757 x | -11.3 % | 20261225-04 |
-| 64/1 | bic_pfor32_sbp_res_dir (provisional) | 2,863,819,563 | 0.0764 x | -9.1 % | 20261225-04 |
+| 32/1 | mask_tree_nibbles (provisional) | 2,881,354,759 | 0.0735 x | -13.9 % | 20261226-12 |
+| 64/1 | mask_tree_nibbles (provisional) | 2,828,507,763 | 0.0755 x | -10.3 % | 20261226-12 |
 | 128/1 | bic_pfor32_sbp_res_dir (provisional) | 2,781,849,487 | 0.0763 x | -7.3 % | 20261225-04 |
 
-Previous best of this group: sb_containers (3,801,040,943 / 3,455,593,380 / 3,199,697,065 B, 20261224-08), 834.1 / 591.8 /
-417.8 MB larger. The reads are not equivalent: sb_containers keeps plain bytes and decodes no earlier posting, while the
-new best decodes interpolative codes and patched residuals, so sb_containers stays the candidate if decoding is too slow.
+Previous best at 32/1 and 64/1: bic_pfor32_sbp_res_dir (2,966,907,376 / 2,863,819,563 B, 20261225-04), 85.6 / 35.3 MB larger; it stays the
+smallest at 128/1, by 98.4 MB. Before that: sb_containers (3,801,040,943 / 3,455,593,380 / 3,199,697,065 B, 20261224-08), 834.1 / 591.8 /
+417.8 MB larger than bic_pfor32_sbp_res_dir. The reads are not equivalent: sb_containers keeps plain bytes and decodes no earlier posting, while
+bic_pfor32_sbp_res_dir decodes interpolative codes and patched residuals.
 The pef column compares whole layouts (values, positions and a directory all differ). The
 one-superblock best did not change after 20261224-03. t56_fdir (20261225-03) has the layout for both reads too, but is
 1.9 to 2.1 x larger than sb_containers.
@@ -324,6 +332,7 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    same candidates, because that already picks the smallest format for every term (it saved 0.15 MB at 64/1, 20261216-04).
    Proposed change: item 6 only counts if it chooses among new candidates (containers, alternating stretches), or is
    dropped. Default applied until you answer: do not run it over the old candidates.
+   Progress 2026-12-26 05:40: tested with new, searchable candidates (20261226-13): it saves 0.07 to 0.10 %. Choice per level or per chunk is untested.
 24. New (20261224-08): sb_containers does both kinds of read but costs 9.6 % more than pef at 64/1. Open, ranked: (a) the
    direct rival, bic_pfor32_sbd_res_dir plus stored superblock positions: answered (20261225-04), 2.864 GB at 64/1;
    (b) cheaper metadata: counts are 347.9 MB and numbers plus entries 283.1 MB at 64/1, and about half the occupied
@@ -472,6 +481,17 @@ bounds. `pairs` (plain 5-byte pairs, sanity only) still has no row.
    structure. But it keeps the value coding of the best container layout, and it removes the same raw bytes that question 43a wanted to shrink next
    night. Default applied: its own family (position sharing, family 7), one task tonight, and no tuning round for it tonight. If you count it as
    container work, the cap was exceeded by one task.
+   Progress 2026-12-26 05:40: done. It removes counts and superblock numbers and goes further in size than 43a's 2.90 to 3.01 GB (2.829 GB), but misses on time.
+51. New (20261226-12, -13). Open, ranked: (a) can the mask tree fit the time target? At A, superblock reads must fall from 440 to about 355 us (-19 %),
+   or the maxima pass must get faster too; at C from 185 to about 174 us (ESTIMATED, sums of medians against 468 / 286 us). Two ways, one at a time:
+   a vectorised running sum over the same bytes, or stored running totals. A 6-byte total every 32 occupied superblocks would cost about 65 MB
+   (ESTIMATED: 347,872,002 / 32 x 6 B), about 2.89 GB; (b) where the time goes (sums, chunk entry, values), and why the maxima pass takes 113 us when the
+   containers take 87; (c) tree, `sb_containers_nibbles_implied` and dense SIMDBP timed alternately in one session (also 35a); (d) root and leaf bytes
+   summed over all terms (1,117,327,189 B is arithmetic); (e) terms, postings and bytes per tag in `min_nibbles_pfor`, low priority; (f) shuffled order,
+   where fewer documents share a run of 8.
+52. MORNING QUESTION (2026-12-26 05:40): may the mask tree get a second reader round? By the rule of question 47 it qualifies, because its bytes beat the
+   smallest layout that fits by 256.8 MB. Question 50's default allowed one tree task and no tuning tonight. Proposed: put 51a first in program.md's queue.
+   Default applied until you answer: 51a is the top candidate for the next queue, and the turn that writes that queue decides whether tonight's cap allows it.
 
 ## Step back 2026-12-26 (after 15 completed tasks)
 
@@ -1760,3 +1780,38 @@ whichever (1) and (2) leave more uncertain.
      (e7d61dc3 / a551c5cf, equal to the other layouts) on kept terms at 64/1, not on every term (43d).
 - 2026-12-26 05:15 queue 20261226-12 `mask_tree_nibbles` (positions of both levels as one tree of 8-way bit masks, values as in the best that fits; expected 2.82 GB at 64/1, A 500 us = 1.18 x dense SIMDBP, C 255 us = 0.98 x), -13 `min_nibbles_pfor` (per term the smaller of `sb_containers_nibbles_implied` and `pfor128_skip`; expected 3.00 GB, A 520 us = 1.22 x, C 250 us = 0.96 x). Why now: the step back's two tasks are done and missed the time target, and the known number of occupied 8-document runs (769,455,187, NOTES.md) gives the tree's document masks by arithmetic, 206 MB less than containers plus counts at 64/1; its upper levels are only ESTIMATED. The choice task fits question 23, because both candidates are searchable and new to the choice family. Whether the tree breaks the container cap is question 50.
   Rejected for this queue: smaller counts inside the containers (43a, container cap used), Simple8b, VarintG8IU and plain Elias-Fano (cap of two used, question 48), the 20 % mix and separate high/low lists (caps used), Parker's residual off the superblock sum (needs a new replay path, supervised), BIC/PFOR size work (frozen), a third task (nothing left that is both allowed and likely to change the picture).
+- 2026-12-26 05:40 result 20261226-12, KEEP, claim provisional: mask_tree_nibbles 2,881,354,759 / 2,828,507,763 / 2,880,282,618 B, all terms
+  round-trip, timing ok. Lab replay, kept terms only, 64/1: A median 553.86 / p99 1104.48 us (1.302 x dense SIMDBP, does not fit), C 298.82 / 601.60 us
+  (1.148 x, borderline). Predicted 2.86 / 2.82 / 2.88 GB and 500 / 255 us: all five inside their ranges, times in the slower half.
+  Learned: a tree of masks replaces counts, superblock numbers and position lists and saves 256.8 MB (8.3 %) at 64/1, 462.9 MB at 32/1, only 23.1 MB at
+  128/1. The price is time: 1.39 / 1.42 x the containers, because every count has to be recomputed from masks (likely cause, not profiled).
+  Eight questions: (1) both: 2.829 GB, 554 / 299 us. (2) vs dense SIMDBP 0.0755 x size; vs sb_containers_nibbles_implied, the reference that fits,
+  -256.8 MB; vs bare bic_pfor32_sbd_res +295.4 MB. (3) totals and times measured; split into masks by arithmetic; cause assumed. (4) size depends
+  on S and strongly on doc order; time at 64/1 only. (5) unlikely at A with this reader; C is open. (6) lossless. (7) known structure, our application.
+  (8) missing bytes: ruled out by the round trip on all terms; the values are coded as before, and the upper levels cost 222.4 MB against 221 predicted.
+  Challenges 20261226-12:
+  1. downgraded: "this first reader misses at A and is borderline at C". The layout is not rejected; it qualifies for a better reader (51a, 52).
+  2. downgraded: the gain is quoted at all three geometries, 128/1 is called nearly a tie, and it holds for bp_spladev3 in BP order only (51f).
+  3. answered: recorded as smallest timed layout with both reads that does not fit. bic_pfor32_sbd_res_dir (2,726,484,668 B, one-superblock access only)
+     and the bare best keep their own tables; the smallest layout that fits is not changed by this task.
+  4. downgraded: the ratios to the containers are across builds; "about 1.4 x", and the split into reads is approximate (51c).
+  5. downgraded: only totals and the two levels are measured. The mask bytes and the 222.4 MB are arithmetic (51d).
+  6. downgraded: the timed reader is checked by the replay hashes (e7d61dc3 / a551c5cf, equal to the other layouts) on kept terms at 64/1 and by
+     synthetic tests, not on every term (43d).
+  7. downgraded: "a known structure applied to two block-max levels". Lang et al. 2020 and Pibiri 2021 are in the catalogue row, cited from memory.
+- 2026-12-26 05:40 result 20261226-13, KEEP, claim provisional: min_nibbles_pfor 3,341,751,691 / 3,082,172,561 / 2,900,434,981 B, all terms
+  round-trip, timing ok. Lab replay, kept terms only, 64/1: A median 423.79 / p99 880.34 us (0.996 x dense SIMDBP), C 216.78 / 451.42 us (0.833 x):
+  fits within ~+10 % at both. Predicted 3.23 / 3.00 / 2.84 GB and 520 / 250 us: sizes just above their ranges, times inside and faster than the guess.
+  Learned: negative result, whole-term choice between these two layouts saves 0.10 % (2 % was needed). The wrong assumption was that a 5 % gap between
+  the totals leaves many terms where the larger layout wins by much. Its wins are small and come from the 1-byte counts it does not store.
+  Eight questions: (1) both: 3.082 GB, 424 / 217 us. (2) vs dense SIMDBP 0.0822 x size; vs the containers alone -3.1 MB, 1.07 / 1.03 x the time (inside
+  build drift); vs mask_tree_nibbles +253.7 MB. (3) totals and times measured; superblocks per side by arithmetic; terms per side unknown. (4) size
+  depends on S and doc order; time at 64/1 only. (5) as the containers. (6) lossless. (7) Parker's per-list choice, known technique. (8) nothing looks
+  good here; the total respects the hard bound (smaller candidate plus 28,638 B).
+  Challenges 20261226-13:
+  1. downgraded: no claim that patched blocks almost never win or that one position code is better. Checked: superblocks= falls by 978,891,082 - 957,480,245 =
+     21,410,837 B and blocks= grows by 18,317,483 B, so the 3.1 MB is the net of two larger terms. Same picture at 32/1 (-25.5 / +23.0 MB).
+  2. downgraded: "whole-term choice between these two formats saves 0.10 %". Choice per level or per chunk, and later container formats, are not covered.
+  3. answered: recorded as a negative result, not a candidate, and no slowdown is claimed. One correction: it is not beaten on size by the
+     containers, it is 3.1 MB smaller; the current-best text says so.
+  4. answered: the synthetic thresholds (23 to 25 and 48 postings) are in the coder's report only, not in any finding.

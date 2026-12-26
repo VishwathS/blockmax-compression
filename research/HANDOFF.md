@@ -189,3 +189,15 @@ format: min_nibbles_pfor
 - The baseline sizes and times are the task's figures, not rerun in this job. No existing reader was copied or changed.
 
 ## Decisions
+
+### Decision 20261226-12
+id: 20261226-12
+decision: KEEP
+reason: round trip yes on all rows, timing ok; 2.829 GB at 64/1 (-8.3 % vs the best that fits), A 553.86 us = 1.302 x dense SIMDBP (misses), C 298.82 us = 1.148 x (borderline), lab replay, kept terms only
+claim: provisional
+
+### Decision 20261226-13
+id: 20261226-13
+decision: KEEP
+reason: round trip yes on all rows, timing ok; 3.082 GB at 64/1, only 0.10 % under the containers alone (negative result), A 423.79 us = 0.996 x dense SIMDBP, C 216.78 us = 0.833 x (fits), lab replay, kept terms only
+claim: provisional
