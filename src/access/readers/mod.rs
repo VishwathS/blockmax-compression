@@ -28,4 +28,5 @@ register! {
     bp128_skip,
     sb_containers_nibbles_implied,
     pfor128_skip,
+    sb_containers_res_simd,
 }

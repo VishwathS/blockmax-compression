@@ -36,6 +36,7 @@ pub mod sb_containers_nibbles;
 pub mod sb_containers_nibbles_implied;
 pub mod sb_containers_packed;
 pub mod sb_containers_res;
+pub mod sb_containers_res_simd;
 pub mod sb_containers_simd;
 pub mod sb_high_nibble;
 pub mod simdbp;
@@ -71,6 +72,7 @@ pub const ALL: &[&dyn Bs1Format] = &[
     &sb_containers_simd::SbContainersSimd,
     &sb_containers_packed::SbContainersPacked,
     &sb_containers_res::SbContainersRes,
+    &sb_containers_res_simd::SbContainersResSimd,
     &sb_containers_nibbles::SbContainersNibbles,
     &sb_containers_nibbles_implied::SbContainersNibblesImplied,
     &sb_high_nibble::SbHighNibble,
